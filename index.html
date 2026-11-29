@@ -65,9 +65,9 @@ h3 small{color:var(--mute);font-weight:400}
 @keyframes aSpin{0%{transform:rotate(-200deg) scale(.2);opacity:0}60%,100%{transform:none;opacity:1}}@keyframes aBlur{0%{filter:blur(8px);opacity:0}60%,100%{filter:none;opacity:1}}
 @keyframes aBounce{0%{transform:scale(0)}25%{transform:scale(1.15)}38%{transform:scale(.9)}50%{transform:scale(1.04)}60%,100%{transform:none}}@keyframes aDrop{0%{transform:translateY(-100%)}30%{transform:none}40%{transform:translateY(-18%)}50%,100%{transform:none}}
 @keyframes aShake{0%,50%{transform:translateX(0)}8%{transform:translateX(-14%) rotate(-5deg)}16%{transform:translateX(12%) rotate(4deg)}24%{transform:translateX(-8%)}32%{transform:translateX(6%)}40%{transform:translateX(-3%)}60%,100%{transform:none}}
-@keyframes aFlash{0%{filter:brightness(4)}60%,100%{filter:none}}@keyframes aSwing{0%{transform:rotate(28deg);opacity:0}15%{transform:rotate(-20deg);opacity:1}30%{transform:rotate(12deg)}45%{transform:rotate(-6deg)}60%,100%{transform:none}}
+@keyframes aWhip{0%{transform:translateX(-90%) rotate(-10deg);filter:blur(5px)}35%{filter:blur(2px)}55%,100%{transform:none;filter:none}}@keyframes aFlash{0%{filter:brightness(4)}60%,100%{filter:none}}@keyframes aSwing{0%{transform:rotate(28deg);opacity:0}15%{transform:rotate(-20deg);opacity:1}30%{transform:rotate(12deg)}45%{transform:rotate(-6deg)}60%,100%{transform:none}}
 @keyframes mPulse{to{transform:scale(1.12)}}@keyframes mSwing{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}@keyframes mFloat{from{transform:translateY(-7%)}to{transform:translateY(7%)}}@keyframes mKen{from{transform:scale(1)}to{transform:scale(1.3)}}@keyframes mRock{from{transform:translateX(-5%) rotate(-2deg)}to{transform:translateX(5%) rotate(2deg)}}@keyframes mBreathe{from{transform:scale(.95)}to{transform:scale(1.05)}}
-.a-fade{animation-name:aFade}.a-zoomIn{animation-name:aZin}.a-zoomOut{animation-name:aZout}.a-slideL{animation-name:aSL}.a-slideR{animation-name:aSR}.a-slideU{animation-name:aSU}.a-slideD{animation-name:aSD}.a-spin{animation-name:aSpin}.a-blur{animation-name:aBlur}.a-bounce{animation-name:aBounce}.a-drop{animation-name:aDrop}.a-shake{animation-name:aShake}.a-flash{animation-name:aFlash}
+.a-fade{animation-name:aFade}.a-zoomIn{animation-name:aZin}.a-zoomOut{animation-name:aZout}.a-slideL{animation-name:aSL}.a-slideR{animation-name:aSR}.a-slideU{animation-name:aSU}.a-slideD{animation-name:aSD}.a-spin{animation-name:aSpin}.a-blur{animation-name:aBlur}.a-bounce{animation-name:aBounce}.a-drop{animation-name:aDrop}.a-shake{animation-name:aShake}.a-flash{animation-name:aFlash}.a-whip{animation-name:aWhip}
 .an-in.a-swing,.an-out.a-swing{animation-name:aSwing}.an-mix.a-pulse{animation-name:mPulse;animation-duration:.7s}.an-mix.a-swing{animation-name:mSwing}.an-mix.a-float{animation-name:mFloat}.an-mix.a-kenburns{animation-name:mKen;animation-duration:2.4s}.an-mix.a-rock{animation-name:mRock;animation-duration:.35s}.an-mix.a-breathe{animation-name:mBreathe;animation-duration:2s}
 .agrid button{overflow:hidden}.agrid span.a-none{animation:none;background-image:none!important;background:var(--panel2)}
 .plist{display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto;margin:10px 0}.prow{display:flex;align-items:center;gap:10px;background:var(--panel2);border-radius:12px;padding:6px}#ovCard .prow video{width:44px;height:64px;max-width:44px;margin:0;flex:0 0 44px;object-fit:cover;border-radius:8px;background:#000}.prow span{flex:1;text-align:right;font-weight:600;display:flex;flex-direction:column}.prow small{color:var(--mute);font-weight:400}.prow button{padding:8px 12px}
@@ -866,7 +866,7 @@ function draw(){
   const W=cv.width/PX,H=cv.height/PX,mc=activeMain(time),m=mc&&media.get(mc.mid);
   if(m&&m.type==='video'&&srcEl(mc).readyState<2)return; // keep last frame while seeking
   g.setTransform(PX,0,0,PX,0,0);g.fillStyle='#000';g.fillRect(0,0,W,H);
-  if(m){const V=evalP(mc,time-mc._s),mv=viewOf(mc,V),A=withAnim(mc,time-mc._s,dur(mc),V);drawMedia(mv,srcEl(mc),W/2+(V.x+A.dx)*W,H/2+(V.y+A.dy)*H,A.V,W,H,true);animFilter='';fxPost(mv,W,H);if(A.flash>.01){g.save();g.globalAlpha=A.flash;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.restore()}}
+  if(m){const V=evalP(mc,time-mc._s),mv=viewOf(mc,V),A=withAnim(mc,time-mc._s,dur(mc),V);drawAnimated(mv,srcEl(mc),W/2+(V.x+A.dx)*W,H/2+(V.y+A.dy)*H,A,W,H,true);animFilter='';fxPost(mv,W,H);if(A.flash>.01){g.save();g.globalAlpha=A.flash;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.restore()}}
   if(mc)drawTransitions(mc,W,H);
   drawOverlays(W,H);
   for(const t of P.texts){
@@ -918,7 +918,7 @@ function drawTransitions(mc,W,H){
   else if(T==='shake')g.translate((Math.random()-.5)*60*(1-p),(Math.random()-.5)*30*(1-p));
   else if(T==='wipeL'){g.beginPath();g.rect(0,0,W*(1-p),H);g.clip()}else if(T==='wipeR'){g.beginPath();g.rect(W*p,0,W*(1-p),H);g.clip()}
   else if(T==='circle'){g.beginPath();g.rect(0,0,W,H);g.arc(W/2,H/2,p*Math.hypot(W,H)/2,0,7);g.clip('evenodd')}
-  g.globalAlpha=a;V2.opacity=V.opacity*a;const A=withAnim(pv,time-pv._s,dur(pv),V2);drawMedia(viewOf(pv,V),el,W/2+(V.x+A.dx)*W,H/2+(V.y+A.dy)*H,A.V,W,H,true);animFilter='';
+  g.globalAlpha=a;V2.opacity=V.opacity*a;const A=withAnim(pv,time-pv._s,dur(pv),V2);drawAnimated(viewOf(pv,V),el,W/2+(V.x+A.dx)*W,H/2+(V.y+A.dy)*H,A,W,H,true);animFilter='';
   g.restore();
 }
 const FILTERS=[['none','بدون',''],['bw','أبيض وأسود','grayscale(1) contrast(1.1)'],['warm','دافئ','sepia(.3) saturate(1.3) brightness(1.03)'],['cool','بارد','saturate(.85) hue-rotate(-12deg) brightness(1.05)'],['vivid','حيوي','saturate(1.6) contrast(1.1)'],['vintage','قديم','sepia(.55) contrast(1.1) brightness(.95)'],['fade','باهت','contrast(.8) saturate(.75) brightness(1.12)'],['drama','دراما','contrast(1.45) saturate(.85) brightness(.9)'],['dream','حالم','blur(1.5px) saturate(1.25) brightness(1.08)']];
@@ -928,8 +928,8 @@ function trD(a){const b=P.main[P.main.indexOf(a)+1];return Math.min(a.tr.d,dur(a
 const STICKERS=['😂','😍','🔥','✨','❤️','👍','🎉','😎','🤩','😮','💯','⭐','🌙','☀️','🌸','🎵','📍','✅','❌','👀','🙏','💪','🥳','😢','⚡','🌈','🍃','☕','🎬','📸','🎁','🕋'];
 function addSticker(em){commit();const t=norm({id:uid(),text:em,sticker:true,start:+time.toFixed(2),dur:3,size:Math.round(cv.width*.2),color:'#ffffff',font:'Cairo',x:.5,y:.5,bg:false,shadow:.3,ain:'pop',aout:'zoom'});P.texts.push(t);sel={k:'t',id:t.id};closeSheets();refresh();toast('تمت إضافة الستيكر')}
 /* ---------- clip animations (in / out / combo), like CapCut's video animations ---------- */
-const CANIM={in:[['none','بدون'],['fade','ظهور تدريجي'],['zoomIn','تكبير'],['zoomOut','تصغير'],['slideL','من اليسار'],['slideR','من اليمين'],['slideU','من تحت'],['slideD','من فوق'],['spin','دوران'],['blur','ضبابي'],['bounce','ارتداد'],['drop','سقوط'],['shake','اهتزاز'],['flash','وميض'],['swing','تأرجح']],
-  out:[['none','بدون'],['fade','اختفاء تدريجي'],['zoomIn','تكبير'],['zoomOut','تصغير'],['slideL','لليسار'],['slideR','لليمين'],['slideU','لفوق'],['slideD','لتحت'],['spin','دوران'],['blur','ضبابي'],['bounce','ارتداد'],['drop','سقوط'],['shake','اهتزاز'],['flash','وميض'],['swing','تأرجح']],
+const CANIM={in:[['none','بدون'],['fade','ظهور تدريجي'],['zoomIn','تكبير'],['zoomOut','تصغير'],['slideL','من اليسار'],['slideR','من اليمين'],['slideU','من تحت'],['slideD','من فوق'],['spin','دوران'],['blur','ضبابي'],['bounce','ارتداد'],['drop','سقوط'],['shake','اهتزاز'],['flash','وميض'],['swing','تأرجح'],['whip','ميل جنبي']],
+  out:[['none','بدون'],['fade','اختفاء تدريجي'],['zoomIn','تكبير'],['zoomOut','تصغير'],['slideL','لليسار'],['slideR','لليمين'],['slideU','لفوق'],['slideD','لتحت'],['spin','دوران'],['blur','ضبابي'],['bounce','ارتداد'],['drop','سقوط'],['shake','اهتزاز'],['flash','وميض'],['swing','تأرجح'],['whip','ميل جنبي']],
   mix:[['none','بدون'],['pulse','نبض'],['swing','تأرجح'],['float','طفو'],['kenburns','تقريب بطيء'],['rock','هزّة'],['breathe','تنفّس']]};
 let animFilter='';
 function animStep(T,p,raw,lt,r){ // p: 0 = fully hidden side of the animation, 1 = at rest
@@ -945,6 +945,7 @@ function animStep(T,p,raw,lt,r){ // p: 0 = fully hidden side of the animation, 1
   else if(T==='shake'){r.dx+=Math.sin(lt*70)*.05*k;r.rot+=Math.sin(lt*53)*6*k}
   else if(T==='flash'){r.flash=Math.max(r.flash,k);}
   else if(T==='swing'){r.rot+=28*k*Math.cos(raw*Math.PI*2.5);r.op*=Math.min(1,p*3)}
+  else if(T==='whip'){const e=1-Math.pow(1-raw,4);r.dx-=(1-e)*.9;r.rot-=10*(1-e);r.mb=Math.max(r.mb||0,Math.min(1,(1-e)*2.2))} // fast sideways swipe with a tilt and motion blur
 }
 function clipAnim(c,lt,d){ // how the clip's in/out/combo animation moves it at local time lt
   const r={dx:0,dy:0,sc:1,rot:0,op:1,blur:0,flash:0},A=c.cin,B=c.cout,X=c.cmix;
@@ -954,7 +955,10 @@ function clipAnim(c,lt,d){ // how the clip's in/out/combo animation moves it at 
     if(T==='pulse')r.sc*=1+.06*Math.abs(Math.sin(w*.8));else if(T==='swing')r.rot+=5*Math.sin(w*.6);else if(T==='float')r.dy+=.025*Math.sin(w*.5);
     else if(T==='kenburns')r.sc*=1+.18*clamp(lt/Math.max(.1,d),0,1);else if(T==='rock'){r.dx+=.012*Math.sin(w*2);r.rot+=1.5*Math.sin(w*1.7)}else if(T==='breathe')r.sc*=1+.035*Math.sin(w*.4)}
   return r}
-function withAnim(c,lt,d,V){const r=clipAnim(c,lt,d);animFilter=r.blur>.3?`blur(${r.blur.toFixed(1)}px)`:'';return{V:{...V,scale:V.scale*r.sc,rot:V.rot+r.rot,opacity:V.opacity*r.op},dx:r.dx,dy:r.dy,flash:r.flash}}
+function withAnim(c,lt,d,V){const r=clipAnim(c,lt,d);animFilter=r.blur>.3?`blur(${r.blur.toFixed(1)}px)`:'';return{V:{...V,scale:V.scale*r.sc,rot:V.rot+r.rot,opacity:V.opacity*r.op},dx:r.dx,dy:r.dy,flash:r.flash,mb:r.mb||0}}
+function drawAnimated(c,el,cx,cy,A,W,H,isMain){ // draw a clip with its animation; a horizontal motion blur is drawn as several averaged copies
+  if(!(A.mb>.02))return drawMedia(c,el,cx,cy,A.V,W,H,isMain);
+  const n=13,sp=A.mb*.22*W;let d=null;for(let j=0;j<n;j++){const o=(j%2?1:-1)*Math.ceil(j/2)/Math.ceil((n-1)/2)*sp/2;d=drawMedia(c,el,cx+o,cy,{...A.V,opacity:A.V.opacity/(j+1)},W,H,isMain)||d}return d}
 function drawMedia(c,s,cx,cy,V,W,H,isMain){
   const sw0=s.videoWidth||s.naturalWidth,sh0=s.videoHeight||s.naturalHeight;if(!sw0||!sh0)return null;
   const cr=c.crop||{},l=cr.l||0,t=cr.t||0,rr=cr.r||0,b=cr.b||0,sx=l*sw0,sy=t*sh0,sw=sw0*(1-l-rr),sh=sh0*(1-t-b);
@@ -990,7 +994,7 @@ function keyedSource(c,s,sx,sy,sw,sh){ // green-screen: drop pixels near the key
 function drawOverlays(W,H){
   for(const o of P.overlays){o._box=null;if(time<o.start||time>=o.start+dur(o))continue;const m=media.get(o.mid);if(!m)continue;
     const el=m.type==='image'?m.el:oPlayer(o).el;if(m.type==='video'&&el.readyState<2)continue;
-    const V=evalP(o,time-o.start),A=withAnim(o,time-o.start,dur(o),V),d=drawMedia(viewOf(o,V),el,(V.x+A.dx)*W,(V.y+A.dy)*H,A.V,W,H,false);animFilter='';if(!d)continue;
+    const V=evalP(o,time-o.start),A=withAnim(o,time-o.start,dur(o),V),d=drawAnimated(viewOf(o,V),el,(V.x+A.dx)*W,(V.y+A.dy)*H,A,W,H,false);animFilter='';if(!d)continue;
     o._box={x:(V.x+A.dx)*W-d.dw/2,y:(V.y+A.dy)*H-d.dh/2,w:d.dw,h:d.dh};
     if(!exporting&&sel&&sel.k==='o'&&sel.id===o.id){g.save();g.setLineDash([10,7]);g.strokeStyle='#7c5cff';g.lineWidth=3;g.strokeRect(o._box.x,o._box.y,o._box.w,o._box.h);g.restore()}
   }
