@@ -1096,7 +1096,12 @@ let drag=null;
 $('#inner').addEventListener('pointerdown',e=>{
   if(exporting)return;ensureAudio();
   const ix=()=>tlTime(e.clientX)*pps;
-  const trb=e.target.closest('.trb');if(trb){sel={k:'tr',id:trb.dataset.tr};refresh();openSheet('props');return}
+  const trb=e.target.closest('.trb');if(trb){ // open the transition only on a real tap, so a swipe that starts on the button still scrolls the timeline
+    const x0=e.clientX,y0=e.clientY,t0=performance.now(),id=trb.dataset.tr;let moved=false;
+    const mv=ev=>{if(Math.hypot(ev.clientX-x0,ev.clientY-y0)>8)moved=true};
+    const up=ev=>{if(ev.type==='pointercancel')moved=true;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
+      if(!moved&&performance.now()-t0<600){sel={k:'tr',id};refresh();openSheet('props')}};
+    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);return}
   const kdi=e.target.closest('.kd');if(kdi){const c=kdi.closest('.clip'),k=c.dataset.k,item=list(k).find(x=>x.id===c.dataset.id),kf=item&&item.kf[+kdi.dataset.ki];
     sel={k,id:c.dataset.id};selKf={id:c.dataset.id};pause();seek(+kdi.dataset.kt);refresh();
     if(kf){drag={type:'kf',k,item,kf,x0:e.clientX,orig:kf.t,moved:false};window.addEventListener('pointermove',onDrag);window.addEventListener('pointerup',endDrag,{once:true});window.addEventListener('pointercancel',endDrag,{once:true})}
