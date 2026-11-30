@@ -1581,7 +1581,7 @@ function startExport(){
     $('#splitMB').onchange=e=>{const v=Math.round(+e.target.value);expOpt.split=v>0?Math.min(4000,v):0;view()};
     $('#expX').onclick=hideOv;
     $('#expGo').onclick=()=>{try{localStorage.setItem('laqta-exp',JSON.stringify(expOpt))}catch(_){}
-      const run=sw=>startFast(sw).catch(e=>{if(e&&e.venc&&!sw){exporting=null;expCleanup();toast('نعيد المحاولة بطريقة ثانية…');return run(true)}if(e&&e.user){exporting=null;expCleanup();hideOv();return toast('الحجم صغير مرّة على هالجودة. اختر حجم أكبر أو جودة أقل')}
+      const run=sw=>startFast(sw).catch(e=>{andExp(e&&e.venc&&!sw?'progress':'fail',0);if(e&&e.venc&&!sw){exporting=null;expCleanup();toast('نعيد المحاولة بطريقة ثانية…');return run(true)}if(e&&e.user){exporting=null;expCleanup();hideOv();return toast('الحجم صغير مرّة على هالجودة. اختر حجم أكبر أو جودة أقل')}
         if(expOpt.split){exporting=null;expCleanup();const msg=String(e&&(e.message||e)||'')+(e&&e.venc?' (sw)':'');showOv(`<h2>ما قدرنا نقسم الفيديو</h2><p class="hint" style="direction:ltr">${esc(msg)}</p><div class="row"><button class="primary" id="noSplit">صدّر بدون تقسيم</button><button id="cpErr">نسخ الخطأ</button><button id="expX2">إلغاء</button></div>`);
           $('#noSplit').onclick=()=>{expOpt.split=0;run(false)};$('#cpErr').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText('split export: '+msg+' | '+navigator.userAgent);toast('انسخ الخطأ')};$('#expX2').onclick=hideOv;return}
         console.warn('fast export failed, using realtime',e);exporting=null;expCleanup();startRealtime()});
@@ -1612,6 +1612,11 @@ async function renderAudioOffline(T){ // mix every sound offline (volume, fades,
   return oc.startRendering();
 }
 const FAST_RATE=2;
+// In the Android app the export keeps going in the background: the app runs a foreground service with a progress
+// notification, and while the app is in the background the export avoids anything tied to the screen (frame callbacks).
+let bgMode=false;window.laqtaBg=b=>{bgMode=!!b};
+const andExp=(st,p)=>{try{if(window.LaqtaAndroid&&LaqtaAndroid.exportState)LaqtaAndroid.exportState(st,p|0)}catch(e){}};
+const yieldNow=()=>new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=()=>r();c.port2.postMessage(0)}); // not slowed down like timers
 async function encodeAllAudio(ab){ // encode the whole mix first and keep the chunks; if one encoder fails (some phones' AAC does) try the next
   const L0=ab.getChannelData(0),R0=ab.numberOfChannels>1?ab.getChannelData(1):L0,CH=4800,sr=ab.sampleRate,errs=[];
   for(const [codec,cfg] of [['aac',{codec:'mp4a.40.2',bitrate:192000}],['opus',{codec:'opus',bitrate:160000}],['aac',{codec:'mp4a.40.2',bitrate:128000}]]){
@@ -1625,7 +1630,7 @@ async function encodeAllAudio(ab){ // encode the whole mix first and keep the ch
   throw new Error('audio: '+(errs.join(' / ')||'no encoder'))}
 async function startFast(sw){ // frame-by-frame render with WebCodecs: each frame is drawn, encoded and muxed without waiting for real time
   showOv(`<h2>جاري التصدير…</h2><div class="bar"><i id="expBar" style="width:2%"></i></div><p id="expPct" style="font-family:var(--mono)">تجهيز…</p><div class="row"><button id="expCancel">إلغاء</button></div>`);
-  let cancelled=false;$('#expCancel').onclick=()=>{cancelled=true};
+  let cancelled=false;$('#expCancel').onclick=()=>{cancelled=true};andExp('start',0);let lastPct=-1;
   await loadMuxer();pause();
   const prevSel=sel;sel=null;const fps=expOpt.fps,T=total(),N=Math.max(1,Math.ceil(T*fps));
   setPX(QUAL[expOpt.q]);const W=cv.width,H=cv.height,px=W*H;
@@ -1657,18 +1662,18 @@ async function startFast(sw){ // frame-by-frame render with WebCodecs: each fram
     const emit=()=>{time=i/fps;draw();const ts=Math.round(i*1e6/fps);let key=i%(fps*2)===0;
       if(SPL&&i>0&&splitReq===null&&partBytes+(ve.encodeQueueSize+3)*frameB+aRate*(ts-partT0)/1e6+Math.min(SPL*.3,(frameB*fps+aRate)*lagS)>SPL){splitReq=ts;key=true}
       const vf=new VideoFrame(cv,{timestamp:ts,duration:Math.round(1e6/fps)});ve.encode(vf,{keyFrame:key});vf.close();i++;
-      if(i%5===0){const p=i/N,el=(performance.now()-t0)/1000,eta=el/p-el;$('#expBar').style.width=(p*100).toFixed(1)+'%';$('#expPct').textContent=`${Math.round(p*100)}% · باقي تقريباً ${fmt(eta,false)}`}};
-    const drain=async()=>{while(ve.encodeQueueSize>12)await new Promise(r=>setTimeout(r,4))};
+      if(i%5===0){const p=i/N,el=(performance.now()-t0)/1000,eta=el/p-el,pc=Math.floor(p*100);if(pc!==lastPct){lastPct=pc;andExp('progress',pc)}$('#expBar').style.width=(p*100).toFixed(1)+'%';$('#expPct').textContent=`${Math.round(p*100)}% · باقي تقريباً ${fmt(eta,false)}`}};
+    const drain=async()=>{while(ve.encodeQueueSize>12)await new Promise(r=>{ve.addEventListener('dequeue',r,{once:true});setTimeout(r,40)})};
     const ovVideoAt=t=>P.overlays.some(o=>{const m=media.get(o.mid);return m&&m.type==='video'&&t>=o.start&&t<o.start+dur(o)});
     while(i<N&&!cancelled&&!encErr){
       time=i/fps;const mc=activeMain(time),m=mc&&media.get(mc.mid);
-      if(m&&m.type==='video'&&m.el.requestVideoFrameCallback&&!ovVideoAt(time)&&!prevCross(time)){
+      if(m&&m.type==='video'&&m.el.requestVideoFrameCallback&&!bgMode&&!ovVideoAt(time)&&!prevCross(time)){
         // Play the clip faster than real time and take each decoded frame as it arrives; seeking frame by frame is far slower.
         const el=m.el,sp=mc.speed||1,nxc=P.main[P.main.indexOf(mc)+1],segEnd=Math.min(N/fps,mc._s+dur(mc),isCross(mc)&&nxc?nxc._s:1e9),from=mtime(mc,time-mc._s),startI=i;
         el.muted=true;el.currentTime=from;await new Promise(r=>{if(!el.seeking&&Math.abs(el.currentTime-from)<.02&&el.readyState>=2)return r();const d=()=>{el.removeEventListener('seeked',d);r()};el.addEventListener('seeked',d);setTimeout(d,3000)});
         el.playbackRate=Math.min(16,sp*FAST_RATE);await el.play().catch(()=>{});
-        await new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res()}},guard=setInterval(()=>{if(el.paused||el.ended)fin()},500);
-          const onF=async(now,meta)=>{if(done)return;if(cancelled||encErr){clearInterval(guard);return fin()}
+        await new Promise(res=>{let done=false,lastF=performance.now();const fin=()=>{if(!done){done=true;clearInterval(guard);res()}},guard=setInterval(()=>{if(el.paused||el.ended||bgMode||performance.now()-lastF>1200)fin()},300); // no frames (app in background, screen off): finish this stretch by seeking
+          const onF=async(now,meta)=>{if(done)return;lastF=performance.now();if(cancelled||encErr){clearInterval(guard);return fin()}
             const tl=mc._s+(meta.mediaTime-mc.in)/sp;
             while(i<N&&(i+.5)/fps<=tl+1/fps&&i/fps<segEnd)emit();
             if(i/fps>=segEnd||i>=N){clearInterval(guard);return fin()}
@@ -1679,13 +1684,14 @@ async function startFast(sw){ // frame-by-frame render with WebCodecs: each fram
         while(i<N&&i/fps<segEnd&&!cancelled){await seekFrame(fps);emit()} // tail frames the player skipped at the very end
         if(i===startI){await seekFrame(fps);emit()}
       }else{await seekFrame(fps);emit()}
-      await drain();await new Promise(r=>setTimeout(r,0));
+      await drain();await yieldNow();
     }
   }finally{exporting=null;sel=prevSel}
-  if(cancelled){try{ve.close()}catch(_){}expCleanup();hideOv();time=0;refresh();return toast('تم إلغاء التصدير')}
+  if(cancelled){try{ve.close()}catch(_){}andExp('cancel');expCleanup();hideOv();time=0;refresh();return toast('تم إلغاء التصدير')}
   if(encErr)throw Object.assign(new Error('video: '+(encErr.message||encErr)),{venc:true});
   $('#expPct').textContent='اللمسات الأخيرة…';try{await ve.flush()}catch(e){throw Object.assign(new Error('video flush: '+(encErr&&encErr.message||e.message||e)),{venc:true})}
   try{ve.close()}catch(_){}
+  andExp('done',100);
   if(SPL){buildParts();expCleanup();time=0;refresh();return showParts(parts)}
   AU.ch.forEach(([c,m],k)=>mux.addAudioChunk(c,k?m:{...(m||{}),decoderConfig:AU.meta}));mux.finalize();
   expCleanup();time=0;refresh();showResult(new Blob([cur.target.buffer],{type:'video/mp4'}),'mp4');

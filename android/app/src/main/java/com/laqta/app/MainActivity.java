@@ -29,6 +29,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.View;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
@@ -39,9 +40,23 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 
 public class MainActivity extends Activity {
-    private static final int FILE_REQ = 1, PERM_REQ = 2;
+    private static final int FILE_REQ = 1, PERM_REQ = 2, NOTIF_REQ = 3;
     private static final String HOST = "appassets.androidplatform.net";
-    private WebView web;
+    private KeepWebView web;
+    private boolean resumed = false, exporting = false;
+
+    /**
+     * While exporting, the WebView keeps telling the page it is visible when the app goes to the background,
+     * so timers, video decoding and the encoders keep running instead of being paused.
+     */
+    static class KeepWebView extends WebView {
+        boolean keep = false;
+        KeepWebView(Context c) { super(c); }
+        @Override
+        protected void onWindowVisibilityChanged(int v) {
+            super.onWindowVisibilityChanged(keep ? View.VISIBLE : v);
+        }
+    }
     private ValueCallback<Uri[]> fileCb;
     private PermissionRequest pendingPerm;
 
@@ -106,8 +121,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        resumed = false;
+        js("window.laqtaBg&&laqtaBg(true)");
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        if (web != null) js("window.laqtaBg&&laqtaBg(false)");
         if (waitingInstallPerm && getPackageManager().canRequestPackageInstalls()) {
             waitingInstallPerm = false;
             installApk();
@@ -123,7 +147,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        web = new WebView(this);
+        web = new KeepWebView(this);
         setContentView(web);
 
         WebSettings s = web.getSettings();
@@ -267,6 +291,31 @@ public class MainActivity extends Activity {
                     pollDownload();
                 } catch (Exception e) {
                     js("window.laqtaUpdate&&laqtaUpdate('fail')");
+                }
+            });
+        }
+
+        /** Export state from the page: start, progress (0-100), done, fail or cancel. */
+        @JavascriptInterface
+        public void exportState(String st, int pct) {
+            runOnUiThread(() -> {
+                Intent svc = new Intent(MainActivity.this, ExportService.class);
+                if ("start".equals(st)) {
+                    exporting = true;
+                    web.keep = true;
+                    web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIF_REQ);
+                    try { startForegroundService(svc); } catch (Exception ignored) { }
+                } else if ("progress".equals(st)) {
+                    if (exporting) ExportService.progress(MainActivity.this, pct);
+                } else {
+                    exporting = false;
+                    web.keep = false;
+                    web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true);
+                    stopService(svc);
+                    if (!resumed && "done".equals(st)) ExportService.finished(MainActivity.this, "خلص التصدير. افتح لقطة واحفظ الفيديو");
+                    else if (!resumed && "fail".equals(st)) ExportService.finished(MainActivity.this, "ما قدرنا نكمل التصدير. افتح لقطة");
                 }
             });
         }
