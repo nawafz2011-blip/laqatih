@@ -977,17 +977,22 @@ function withAnim(c,lt,d,V){const r=clipAnim(c,lt,d);animFilter=r.blur>.3?`blur(
 function drawAnimated(c,el,cx,cy,A,W,H,isMain){ // draw a clip with its animation; a horizontal motion blur is drawn as several averaged copies
   if(!(A.mb>.02))return drawMedia(c,el,cx,cy,A.V,W,H,isMain);
   const n=13,sp=A.mb*.22*W;let d=null;for(let j=0;j<n;j++){const o=(j%2?1:-1)*Math.ceil(j/2)/Math.ceil((n-1)/2)*sp/2;d=drawMedia(c,el,cx+o,cy,{...A.V,opacity:A.V.opacity/(j+1)},W,H,isMain)||d}return d}
+const pixC=document.createElement('canvas');
 function drawMedia(c,s,cx,cy,V,W,H,isMain){
   const sw0=s.videoWidth||s.naturalWidth,sh0=s.videoHeight||s.naturalHeight;if(!sw0||!sh0)return null;
   const cr=c.crop||{},l=cr.l||0,t=cr.t||0,rr=cr.r||0,b=cr.b||0,sx=l*sw0,sy=t*sh0,sw=sw0*(1-l-rr),sh=sh0*(1-t-b);
-  const k=(isMain&&c.fit==='cover'?Math.max:Math.min)(W/sw,H/sh),dw=sw*k,dh=sh*k,F=fxPre(c),fl=[filterStr(c),F.filter,animFilter].filter(x=>x&&x!=='none').join(' ')||'none';
+  const k=((isMain||c.matchMain)&&c.fit==='cover'?Math.max:Math.min)(W/sw,H/sh),dw=sw*k,dh=sh*k,F=fxPre(c),fl=[filterStr(c),F.filter,animFilter].filter(x=>x&&x!=='none').join(' ')||'none';
   if(isMain&&c.fit==='blur'){ // cheap blur: shrink the frame to a tiny canvas, then stretch it back (a full-size blur filter is very slow)
     const kc=Math.max(W/sw,H/sh),cw=sw*kc,ch=sh*kc,bw=Math.max(8,Math.round(W/22)),bh=Math.max(8,Math.round(H/22));if(blurC.width!==bw||blurC.height!==bh){blurC.width=bw;blurC.height=bh}
     const bx=blurC.getContext('2d');bx.imageSmoothingEnabled=true;bx.drawImage(s,sx,sy,sw,sh,(bw-cw/22)/2,(bh-ch/22)/2,cw/22,ch/22);
     g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(blurC,-W*.04,-H*.04,W*1.08,H*1.08);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(0,0,W,H);g.restore()}
   g.save();g.translate(cx+F.dx,cy+F.dy);g.rotate(V.rot*Math.PI/180);g.scale(V.scale*F.s*(c.flipH?-1:1),V.scale*F.s*(c.flipV?-1:1));g.globalAlpha=clamp(V.opacity,0,1);g.filter=fl;
   const mk=c.mask;if(mk&&mk.type&&mk.type!=='none'){const mw=(mk.w??.6)*dw,mh=(mk.h??.6)*dh,mx=((mk.x??.5)-.5)*dw,my=((mk.y??.5)-.5)*dh;g.beginPath();if(mk.inv)g.rect(-dw/2-2,-dh/2-2,dw+4,dh+4);maskPath(mk.type,mx,my,mw,mh);g.clip(mk.inv?'evenodd':'nonzero')}
-  const ks=keyedSource(c,s,sx,sy,sw,sh);if(ks)g.drawImage(ks,-dw/2,-dh/2,dw,dh);else g.drawImage(s,sx,sy,sw,sh,-dw/2,-dh/2,dw,dh);
+  const ks=keyedSource(c,s,sx,sy,sw,sh);
+  if(c.fx==='pixel'){ // mosaic: shrink to a few blocks and stretch back without smoothing (use with a mask to hide a face or a plate)
+    const I=c.fxI??.7,bw=Math.max(4,Math.round(64-I*56)),bh=Math.max(4,Math.round(bw*sh/sw));if(pixC.width!==bw||pixC.height!==bh){pixC.width=bw;pixC.height=bh}
+    pixC.getContext('2d').drawImage(ks||s,ks?0:sx,ks?0:sy,ks?ks.width:sw,ks?ks.height:sh,0,0,bw,bh);g.imageSmoothingEnabled=false;g.drawImage(pixC,-dw/2,-dh/2,dw,dh);g.imageSmoothingEnabled=true}
+  else if(ks)g.drawImage(ks,-dw/2,-dh/2,dw,dh);else g.drawImage(s,sx,sy,sw,sh,-dw/2,-dh/2,dw,dh);
   if(F.rgb){g.globalCompositeOperation='lighter';g.globalAlpha=.35*F.rgb*clamp(V.opacity,0,1);g.filter='hue-rotate(120deg)';g.drawImage(s,sx,sy,sw,sh,-dw/2+F.rgb*14,-dh/2,dw,dh);g.filter='hue-rotate(240deg)';g.drawImage(s,sx,sy,sw,sh,-dw/2-F.rgb*14,-dh/2,dw,dh)}
   g.restore();return{dw:dw*V.scale,dh:dh*V.scale};
 }
@@ -1012,12 +1017,13 @@ function keyedSource(c,s,sx,sy,sw,sh){ // green-screen: drop pixels near the key
 function drawOverlays(W,H){
   for(const o of P.overlays){o._box=null;if(time<o.start||time>=o.start+dur(o))continue;const m=media.get(o.mid);if(!m)continue;
     const el=m.type==='image'?m.el:oPlayer(o).el;if(m.type==='video'&&el.readyState<2)continue;
-    const V=evalP(o,time-o.start),A=withAnim(o,time-o.start,dur(o),V),d=drawAnimated(viewOf(o,V),el,(V.x+A.dx)*W,(V.y+A.dy)*H,A,W,H,false);animFilter='';if(!d)continue;
+    const V=evalP(o,time-o.start),A=withAnim(o,time-o.start,dur(o),V);g.save();if(o.blend&&o.blend!=='normal')g.globalCompositeOperation=o.blend;const d=drawAnimated(viewOf(o,V),el,(V.x+A.dx)*W,(V.y+A.dy)*H,A,W,H,false);animFilter='';g.restore();if(!d)continue;
     o._box={x:(V.x+A.dx)*W-d.dw/2,y:(V.y+A.dy)*H-d.dh/2,w:d.dw,h:d.dh};
     if(!exporting&&sel&&sel.k==='o'&&sel.id===o.id){g.save();g.setLineDash([10,7]);g.strokeStyle='#7c5cff';g.lineWidth=3;g.strokeRect(o._box.x,o._box.y,o._box.w,o._box.h);g.restore()}
   }
 }
-const FX=[['none','بدون'],['shake','اهتزاز'],['pulse','نبض'],['flash','وميض'],['glitch','تشويش'],['rgb','فصل ألوان'],['vhs','VHS قديم'],['neon','نيون'],['vignette','إطار معتم']];
+const BLENDS=[['normal','عادي'],['screen','تفتيح'],['multiply','تعتيم'],['overlay','تراكب'],['lighten','الأفتح'],['darken','الأغمق'],['color-dodge','توهج'],['difference','فرق'],['soft-light','ضوء ناعم'],['hard-light','ضوء قوي']];
+const FX=[['none','بدون'],['shake','اهتزاز'],['pulse','نبض'],['flash','وميض'],['glitch','تشويش'],['rgb','فصل ألوان'],['vhs','VHS قديم'],['neon','نيون'],['vignette','إطار معتم'],['pixel','بكسلة'],['softblur','ضبابي']];
 const prand=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x)};
 function fxPre(c){
   const r={dx:0,dy:0,s:1,filter:'',rgb:0},T=c.fx,I=c.fxI??.7,t=time,W=cv.width/PX;if(!T||T==='none')return r;
@@ -1026,6 +1032,7 @@ function fxPre(c){
   else if(T==='neon')r.filter=`saturate(${1+I*1.5}) contrast(1.2) hue-rotate(${Math.round(t*90*I)%360}deg)`;
   else if(T==='vhs'){r.filter=`saturate(${1-.4*I}) contrast(1.15) sepia(${.25*I}) blur(${.6*I}px)`;r.rgb=.4*I}
   else if(T==='rgb')r.rgb=I;
+  else if(T==='softblur')r.filter=`blur(${(2+I*18).toFixed(1)}px)`;
   else if(T==='glitch'){const q=prand(Math.floor(t*12));if(q<.35*I+.05){r.dx=(q-.2)*W*.08;r.rgb=1}}
   return r;
 }
@@ -1117,6 +1124,11 @@ function split(){
   else{const at=mtime(s,time-s.start);if(at-s.in<.05||s.out-at<.05)return;commit();const n={...s,id:uid(),in:at,start:time,kf:cpk(time-s.start)};delete s.cout;delete n.cin;s.out=at;arr.splice(i+1,0,n);sel={k,id:n.id}}
   refresh();toast(k==='m'?'تم التقسيم. اضغط بين المقطعين عشان تضيف انتقال':'تم التقسيم');
 }
+function hideRegion(){ // cover part of the picture (a face, a number plate): a pixelated copy of the clip, masked to a box, on the layer track
+  layout();const mc=(sel&&sel.k==='m'&&getSel())||activeMain(time);if(!mc)return toast('حرّك المؤشر فوق مقطع');commit();
+  const o={id:uid(),mid:mc.mid,start:+mc._s.toFixed(3),in:mc.in,out:mc.out,speed:mc.speed,vol:0,x:.5+(mc.x||0),y:.5+(mc.y||0),scale:mc.scale??1,rot:mc.rot||0,opacity:1,kf:[],
+    fit:mc.fit==='cover'||mc.fit==='blur'?'cover':'contain',matchMain:true,crop:mc.crop&&{...mc.crop},flipH:mc.flipH,flipV:mc.flipV,mask:{type:'round',x:.5,y:.4,w:.32,h:.2},fx:'pixel',fxI:.75};
+  P.overlays.push(o);sel={k:'o',id:o.id};refresh();openSec('القناع');toast('غيّر مكان المربع وحجمه من القناع، ولو الشي يتحرك استخدم الكي فريم')}
 async function freezeFrame(){ // grab the frame under the playhead and put it in as a 2-second still right after it
   layout();const mc=(sel&&sel.k==='m'&&getSel())||activeMain(time);if(!mc)return toast('حرّك المؤشر فوق مقطع فيديو');const m=media.get(mc.mid);
   if(!m||m.type!=='video')return toast('التجميد للفيديو بس');pause();const el=m.el;
@@ -1256,7 +1268,7 @@ function placeClipBar(){
 }
 const MT={
   none:[['text','نص',()=>addText()],['speech','كتابة تلقائية',()=>autoCaption(null,'m')],['music','صوت',()=>{libTab='sounds';renderLib();openSheet('lib')}],['mic','تسجيل',()=>toggleRec()],['list','النصوص',()=>openCaps()],['layers','طبقة',()=>{libTab='files';renderLib();openSheet('lib');toast('اضغط زر الطبقة على أي فيديو أو صورة')}],['sticker','ستيكر',()=>{libTab='stickers';renderLib();openSheet('lib')}],['media','الوسائط',()=>{libTab='files';renderLib();openSheet('lib')}],['settings','المشروع',()=>openSheet('props')]],
-  m:[['cut','تقسيم',()=>split()],['freeze','تجميد',()=>freezeFrame()],['speech','كتابة تلقائية',()=>autoCaption(getSel(),sel.k)],['speed','السرعة','السرعة'],['vol','الصوت','pVol'],['adjust','ضبط','فلتر'],['fx','تأثير','تأثيرات'],['crop','قص','قص الصورة'],['voice','مغيّر الصوت','مغيّر الصوت'],['mask','قناع','القناع'],['green','شاشة خضراء','الشاشة الخضراء'],['silence','حذف الصمت','حذف الأجزاء'],['extract','استخراج الصوت',()=>{const s=getSel();if(s)extractAudio(s)}],['anim','الحركة','secAnim'],['move','التحريك','كي فريم وتحريك']],
+  m:[['cut','تقسيم',()=>split()],['freeze','تجميد',()=>freezeFrame()],['mask','إخفاء جزء',()=>hideRegion()],['speech','كتابة تلقائية',()=>autoCaption(getSel(),sel.k)],['speed','السرعة','السرعة'],['vol','الصوت','pVol'],['adjust','ضبط','فلتر'],['fx','تأثير','تأثيرات'],['crop','قص','قص الصورة'],['voice','مغيّر الصوت','مغيّر الصوت'],['mask','قناع','القناع'],['green','شاشة خضراء','الشاشة الخضراء'],['silence','حذف الصمت','حذف الأجزاء'],['extract','استخراج الصوت',()=>{const s=getSel();if(s)extractAudio(s)}],['anim','الحركة','secAnim'],['move','التحريك','كي فريم وتحريك']],
   t:[['cut','تقسيم',()=>split()],['style','قوالب','tpl'],['font','الخط','font'],['style','الشكل','shape'],['style','اللون','color'],['text','الحد','stroke'],['sticker','الظل','shadow'],['media','الخلفية','bg'],['list','المحاذاة','align'],['adjust','المسافات','spacing'],['anim','الحركة','anim'],['kf','كي فريم','kf']],
   a:[['cut','تقسيم',()=>split()],['vol','الصوت','pVol'],['voice','مغيّر الصوت','مغيّر الصوت'],['speech','كتابة تلقائية',()=>autoCaption(getSel(),sel.k)],['silence','حذف الصمت','حذف الأجزاء'],['kf','كي فريم','كي فريم للصوت']]};
 MT.o=MT.m.filter(x=>x[1]!=='استخراج الصوت');
@@ -1469,6 +1481,7 @@ function renderProps(){
     ${s.chroma&&s.chroma.on?`<div class="field"><span class="lab">لون الخلفية</span><div class="sw">${['#00ff00','#00b140','#0047bb','#ffffff'].map(c=>`<button data-ckc="${c}" class="${(s.chroma.color||'#00ff00')===c?'on':''}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" id="ckColor" value="${s.chroma.color||'#00ff00'}" aria-label="لون مخصص"></div></div>
     <div class="field"><label for="ckSim">قوة الإزالة · <span id="ckSimV">${Math.round(gv('chroma.sim',.35)*100)}%</span></label><input type="range" id="ckSim" min="0.05" max="1" step="0.01" value="${gv('chroma.sim',.35)}"></div>
     <div class="field"><label for="ckSm">نعومة الحواف · <span id="ckSmV">${Math.round(gv('chroma.smooth',.15)*100)}%</span></label><input type="range" id="ckSm" min="0.01" max="0.6" step="0.01" value="${gv('chroma.smooth',.15)}"></div>`:''}
+    ${sel.k==='o'?`<h4 class="sec">دمج الطبقة</h4><div class="chips">${BLENDS.map(([k,n])=>`<button data-blend="${k}" class="${(s.blend||'normal')===k?'on':''}">${n}</button>`).join('')}</div>`:''}
     <h4 class="sec">القناع (Mask)</h4><div class="chips">${[['none','بدون'],['circle','دائرة'],['rect','مستطيل'],['round','مدوّر'],['heart','قلب'],['star','نجمة']].map(([k,n])=>`<button data-mask="${k}" class="${((s.mask||{}).type||'none')===k?'on':''}">${n}</button>`).join('')}</div>
     ${s.mask&&s.mask.type&&s.mask.type!=='none'?`<div style="margin-top:10px">${[['mkW','w','العرض',.05,1.5],['mkH','h','الارتفاع',.05,1.5],['mkX','x','أفقي',0,1],['mkY','y','رأسي',0,1]].map(([id,k,n,mn,mx])=>`<div class="field"><label for="${id}">${n} · <span id="${id}V">${Math.round(gv('mask.'+k,k==='w'||k==='h'?.6:.5)*100)}%</span></label><input type="range" id="${id}" data-mk="${k}" min="${mn}" max="${mx}" step="0.01" value="${gv('mask.'+k,k==='w'||k==='h'?.6:.5)}"></div>`).join('')}<label class="ckl"><input type="checkbox" id="mkInv" ${s.mask.inv?'checked':''}> اعكس القناع (اخفي اللي داخل الشكل)</label></div>`:''}
     <h4 class="sec">فلتر</h4><div class="flgrid">${FILTERS.map(([k,n,f])=>`<button data-flt="${k}" class="${(s.filter||'none')===k?'on':''}"><span style="background-image:url('${m.thumb||''}');filter:${f||'none'}"></span>${n}</button>`).join('')}</div>
@@ -1496,6 +1509,7 @@ function renderProps(){
     if(!playing&&s.voice!=='none'){const st=itemStart(sel.k,s);if(time<st||time>=st+dur(s)-.5)seek(st);play();setTimeout(()=>{if(playing&&!exporting)pause()},2500)}});
   const pc=$('#pCap');if(pc)pc.onclick=()=>autoCaption(s,sel.k);
   el.querySelectorAll('[data-fx]').forEach(b=>b.onclick=()=>{commit();s.fx=b.dataset.fx;renderProps()});
+  el.querySelectorAll('[data-blend]').forEach(b=>b.onclick=()=>{commit();s.blend=b.dataset.blend;renderProps()});
   el.querySelectorAll('[data-atab]').forEach(b=>b.onclick=()=>{el._atab=b.dataset.atab;renderProps()});
   el.querySelectorAll('[data-anim]').forEach(b=>b.onclick=()=>{commit();const at=el._atab||'in',key='c'+at,v=b.dataset.anim;if(v==='none')delete s[key];else s[key]={...(s[key]||{d:.5}),t:v};renderProps();if(v!=='none')previewAnim(s,at)});
   {const r=$('#pAnD');if(r){r.addEventListener('pointerdown',()=>commit());r.oninput=()=>{const at=el._atab||'in',o=s['c'+at];if(!o)return;if(at==='mix'){o.s=+r.value;$('#pAnDV').textContent=o.s+'x'}else{o.d=+r.value;$('#pAnDV').textContent=o.d.toFixed(1)+' ث'}};r.onchange=()=>previewAnim(s,el._atab||'in')}}
