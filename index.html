@@ -222,6 +222,7 @@ h4.sec{font-size:12.5px;margin:18px 0 8px}
 .ckl{display:flex;gap:8px;align-items:flex-start;text-align:right;margin-bottom:8px;line-height:1.6}
 .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 .presets button{justify-content:center;font-size:15px;font-weight:700;padding:8px 0;background-color:var(--panel2)}
+.tpls button{padding:12px 2px;background:#1c1c24}.tpls button span{padding:2px 8px;font-size:17px;line-height:1.5;paint-order:stroke fill}
 .hint{color:var(--mute);line-height:1.8}
 .hint kbd{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:11px;direction:ltr;display:inline-block}
 /* timeline */
@@ -369,7 +370,7 @@ h4.sec{font-size:12.5px;margin:18px 0 8px}
       <button id="capsBtn">قائمة النصوص</button>
       <button id="kfBtn" title="كي فريم (K)">كي فريم</button>
       <button id="split" title="تقسيم عند المؤشر (S)">تقسيم</button>
-      <button id="dup">تكرار</button>
+      <button id="dup">تكرار</button><button id="freezeBtn" title="تجميد اللقطة (F)">تجميد</button>
       <button id="del" title="حذف (Delete)">حذف</button>
       <button class="mob" id="mProps">تعديل</button>
       <div class="zoom">− <input type="range" id="zoom" min="15" max="300" value="70" aria-label="تكبير الخط الزمني"> +</div>
@@ -584,7 +585,7 @@ for(let n=0;n<i.length;n++){let s=i[n];if(I[0][1])s=(s+I[0][1][n])/2;this.b[this
 const d1=this.ph,d2=(this.ph+G/2)%G,w1=Math.sin(Math.PI*d1/G),w2=Math.sin(Math.PI*d2/G),y=this.rd(d1)*w1*w1+this.rd(d2)*w2*w2;
 for(const c of o)c[n]=y;this.w=(this.w+1)%this.N}return true}}registerProcessor('laqta-pitch',P)`;
 let pitchReady=false;
-const VOICES=[['none','بدون'],['chip','سنجاب'],['deep','غليظ'],['monster','وحش'],['robot','روبوت'],['echo','صدى'],['cave','كهف'],['radio','راديو'],['phone','تلفون']];
+const VOICES=[['none','بدون'],['clean','تنقية الصوت'],['chip','سنجاب'],['deep','غليظ'],['monster','وحش'],['robot','روبوت'],['echo','صدى'],['cave','كهف'],['radio','راديو'],['phone','تلفون']];
 function distCurve(k){const n=1024,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i*2/n-1;c[i]=(1+k)*x/(1+k*Math.abs(x))}return c}
 function impulse(d,dec,c=actx){const sr=c.sampleRate,L=Math.floor(sr*d),b=c.createBuffer(2,L,sr);for(let c=0;c<2;c++){const x=b.getChannelData(c);for(let i=0;i<L;i++)x[i]=(Math.random()*2-1)*Math.pow(1-i/L,dec)}return b}
 function buildVoice(v,c0,rd){
@@ -598,6 +599,11 @@ function buildVoice(v,c0,rd){
   else if(v==='cave'){const cv2=c.createConvolver(),wet=c.createGain();cv2.buffer=impulse(3.2,2.2,c);wet.gain.value=.9;inp.connect(out);inp.connect(cv2);cv2.connect(wet);wet.connect(out);N.push(cv2,wet)}
   else if(v==='radio'||v==='phone'){const hp=c.createBiquadFilter(),lp=c.createBiquadFilter(),ws=c.createWaveShaper();hp.type='highpass';hp.frequency.value=v==='phone'?400:300;lp.type='lowpass';lp.frequency.value=v==='phone'?3000:4200;ws.curve=distCurve(v==='phone'?20:6);
     inp.connect(hp);hp.connect(lp);lp.connect(ws);ws.connect(out);N.push(hp,lp,ws)}
+  else if(v==='clean'){ // cut rumble and hiss, lift speech presence, even out loud and quiet words
+    const hp=c.createBiquadFilter(),lp=c.createBiquadFilter(),pk=c.createBiquadFilter(),cmp=c.createDynamicsCompressor(),mk=c.createGain();
+    hp.type='highpass';hp.frequency.value=95;hp.Q.value=.7;lp.type='lowpass';lp.frequency.value=8500;pk.type='peaking';pk.frequency.value=3000;pk.Q.value=1;pk.gain.value=3.5;
+    cmp.threshold.value=-26;cmp.knee.value=8;cmp.ratio.value=3.5;cmp.attack.value=.005;cmp.release.value=.2;mk.gain.value=1.35;
+    inp.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(cmp);cmp.connect(mk);mk.connect(out);N.push(hp,lp,pk,cmp,mk)}
   else{inp.connect(out)}
   return{input:inp,output:out,nodes:N};
 }
@@ -845,13 +851,25 @@ async function runAsr(c,kind,m,model){
   asrWorker.onerror=e=>{if(asrWorker){asrWorker.terminate();asrWorker=null}fail(e.message||'worker error')};
   asrWorker.postMessage({model,audio,mobile:isPhone()},[audio.buffer]);
 }
+// Text templates: each sets the whole look (font, colours, stroke, shadow, background, spacing) and some an entrance animation.
+const TBASE={stroke:0,strokeColor:'#000000',shadow:0,shColor:'#000000',shX:0,shY:0,glow:false,bg:false,bgHex:'#000000',bgOp:.62,bgR:.25,bgPad:.35,ls:0,lh:1.3,weight:700};
 const PRESETS=[
-  ['عنوان',{font:'Cairo',weight:800,color:'#ffffff',stroke:0,shadow:.6,glow:false,bg:false}],
-  ['سطر نص',{font:'Tajawal',weight:700,color:'#ffffff',stroke:0,shadow:0,glow:false,bg:true,bgColor:'rgba(0,0,0,.62)'}],
-  ['إطار',{font:'Changa',weight:700,color:'#ffd36e',stroke:1,strokeColor:'#000000',shadow:0,glow:false,bg:false}],
-  ['نيون',{font:'Reem Kufi',weight:700,color:'#5ac8fa',stroke:0,shadow:1,glow:true,bg:false}],
-  ['فخم',{font:'Amiri',weight:700,color:'#f4e3b5',stroke:0,shadow:.7,glow:false,bg:false}],
-  ['ملصق',{font:'Cairo',weight:800,color:'#ffffff',stroke:0,shadow:0,glow:false,bg:true,bgColor:'#ff5c8a'}]];
+  ['عنوان',{font:'Cairo',weight:800,color:'#ffffff',shadow:.6}],
+  ['سطر نص',{font:'Tajawal',color:'#ffffff',bg:true,bgHex:'#000000',bgOp:.62}],
+  ['يوتيوبر',{font:'Cairo',weight:800,color:'#ffd400',stroke:5,strokeColor:'#000000',shadow:.4,ain:'pop'}],
+  ['نيون',{font:'Reem Kufi',color:'#7df9ff',shadow:1,shColor:'#00c8ff',glow:true,ain:'fade'}],
+  ['فخم',{font:'Amiri',color:'#f4e3b5',shadow:.7,shColor:'#3a2a00',ls:1}],
+  ['ذهبي',{font:'Reem Kufi',weight:700,color:'#f5c542',stroke:2,strokeColor:'#5a3d00',shadow:.6}],
+  ['ملصق',{font:'Cairo',weight:800,color:'#ffffff',bg:true,bgHex:'#ff5c8a',bgOp:1,bgR:.35,ain:'pop'}],
+  ['شريط',{font:'Tajawal',color:'#ffffff',bg:true,bgHex:'#7c5cff',bgOp:.95,bgR:.12,bgPad:.45,ain:'slide'}],
+  ['أصفر',{font:'Cairo',weight:800,color:'#111111',bg:true,bgHex:'#ffd400',bgOp:1,bgR:.3}],
+  ['اقتباس',{font:'Amiri',color:'#fff6e0',bg:true,bgHex:'#000000',bgOp:.45,bgR:.6,bgPad:.6,lh:1.5,ain:'fade'}],
+  ['إطار',{font:'Changa',color:'#ffd36e',stroke:3,strokeColor:'#000000'}],
+  ['وردي',{font:'Changa',weight:800,color:'#ff5c8a',stroke:4,strokeColor:'#ffffff',shadow:.3}],
+  ['ظل قوي',{font:'Cairo',weight:800,color:'#ffffff',shadow:1,shColor:'#7c5cff',shX:6,shY:6}],
+  ['هادئ',{font:'Tajawal',weight:500,color:'#ffffff',shadow:.35,ls:2,lh:1.6,ain:'fade'}],
+  ['أخبار',{font:'Tajawal',weight:800,color:'#ffffff',bg:true,bgHex:'#d62828',bgOp:1,bgR:.05,bgPad:.5}]];
+const presetCss=p=>{const q={...TBASE,...p};return `font-family:'${q.font}';font-weight:${q.weight};color:${q.color};${q.bg?`background:${hexA(q.bgHex,q.bgOp)};border-radius:${Math.round(q.bgR*14)}px;`:''}${q.stroke?`-webkit-text-stroke:${Math.min(4,q.stroke)}px ${q.strokeColor};`:''}${q.glow?`text-shadow:0 0 8px ${q.shColor||q.color};`:q.shadow>.5?`text-shadow:${q.shX/2||1}px ${q.shY/2||1}px 3px ${q.shColor};`:''}`};
 let customFonts=[];
 const allFonts=()=>[...FONTS,...customFonts];
 async function addFont(f){
@@ -1086,7 +1104,7 @@ cv.addEventListener('dblclick',()=>{if(sel&&sel.k==='t'){openSheet('props');cons
 /* ---------- editing actions ---------- */
 function addText(){
   commit();const t=norm({id:uid(),text:'اكتب نصك هنا',start:+time.toFixed(2),dur:3,size:Math.round(cv.width*.075),color:'#ffffff',font:'Cairo',x:.5,y:.2,bg:false});
-  P.texts.push(t);sel={k:'t',id:t.id};$('#props')._tab='font';refresh();openSheet('props');
+  P.texts.push(t);sel={k:'t',id:t.id};$('#props')._tab='tpl';refresh();openSheet('props');
   const ta=$('#pText');if(ta){ta.focus();ta.select()} // focus inside the tap so the phone keyboard opens
 }
 function split(){
@@ -1099,6 +1117,18 @@ function split(){
   else{const at=mtime(s,time-s.start);if(at-s.in<.05||s.out-at<.05)return;commit();const n={...s,id:uid(),in:at,start:time,kf:cpk(time-s.start)};delete s.cout;delete n.cin;s.out=at;arr.splice(i+1,0,n);sel={k,id:n.id}}
   refresh();toast(k==='m'?'تم التقسيم. اضغط بين المقطعين عشان تضيف انتقال':'تم التقسيم');
 }
+async function freezeFrame(){ // grab the frame under the playhead and put it in as a 2-second still right after it
+  layout();const mc=(sel&&sel.k==='m'&&getSel())||activeMain(time);if(!mc)return toast('حرّك المؤشر فوق مقطع فيديو');const m=media.get(mc.mid);
+  if(!m||m.type!=='video')return toast('التجميد للفيديو بس');pause();const el=m.el;
+  await new Promise(r=>{const t=mtime(mc,clamp(time-mc._s,0,dur(mc)-.01));if(Math.abs(el.currentTime-t)<.02&&!el.seeking)return r();const d=()=>{el.removeEventListener('seeked',d);r()};el.addEventListener('seeked',d);el.currentTime=t;setTimeout(d,2500)});
+  const c=document.createElement('canvas');c.width=el.videoWidth;c.height=el.videoHeight;if(!c.width)return toast('ما قدرنا ناخذ اللقطة');c.getContext('2d').drawImage(el,0,0);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));const im=await makeMedia(new File([blob],`تجميد-${fmt(time,false).replace(/[:.]/g,'-')}.jpg`,{type:'image/jpeg'}));if(!im)return;
+  media.set(im.id,im);persistMedia(im);commit();
+  const look={};for(const k of ['fit','crop','flipH','flipV','filter','adj','fx','fxI','mask','chroma','x','y','scale','rot','opacity'])if(mc[k]!==undefined)look[k]=JSON.parse(JSON.stringify(mc[k]));
+  const fz={id:uid(),mid:im.id,in:0,out:2,vol:1,...look,kf:[]},i=P.main.indexOf(mc),at=mtime(mc,time-mc._s);
+  if(at-mc.in>.05&&mc.out-at>.05){const n={...mc,id:uid(),in:at,kf:[]};delete mc.cout;delete n.cin;n.tr=mc.tr;delete mc.tr;mc.out=at;P.main.splice(i+1,0,fz,n)}
+  else P.main.splice(at-mc.in<=.05?i:i+1,0,fz);
+  sel={k:'m',id:fz.id};renderLib();refresh();toast('تم تجميد اللقطة ثانيتين. طوّلها أو قصّرها من أطرافها')}
 function hitsTime(k,s){if(k==='m')return time>=s._s&&time<s._s+dur(s);if(k==='t')return time>=s.start&&time<s.start+s.dur;return time>=s.start&&time<s.start+dur(s)}
 let selKf=null; // set when a keyframe (not the whole clip) is the thing being worked on
 const kfSelected=s=>s&&selKf&&selKf.id===s.id&&s.kf&&kfAt(s,lt(sel.k,s));
@@ -1226,12 +1256,12 @@ function placeClipBar(){
 }
 const MT={
   none:[['text','نص',()=>addText()],['speech','كتابة تلقائية',()=>autoCaption(null,'m')],['music','صوت',()=>{libTab='sounds';renderLib();openSheet('lib')}],['mic','تسجيل',()=>toggleRec()],['list','النصوص',()=>openCaps()],['layers','طبقة',()=>{libTab='files';renderLib();openSheet('lib');toast('اضغط زر الطبقة على أي فيديو أو صورة')}],['sticker','ستيكر',()=>{libTab='stickers';renderLib();openSheet('lib')}],['media','الوسائط',()=>{libTab='files';renderLib();openSheet('lib')}],['settings','المشروع',()=>openSheet('props')]],
-  m:[['cut','تقسيم',()=>split()],['speech','كتابة تلقائية',()=>autoCaption(getSel(),sel.k)],['speed','السرعة','السرعة'],['vol','الصوت','pVol'],['adjust','ضبط','فلتر'],['fx','تأثير','تأثيرات'],['crop','قص','قص الصورة'],['voice','مغيّر الصوت','مغيّر الصوت'],['mask','قناع','القناع'],['green','شاشة خضراء','الشاشة الخضراء'],['silence','حذف الصمت','حذف الأجزاء'],['extract','استخراج الصوت',()=>{const s=getSel();if(s)extractAudio(s)}],['anim','الحركة','secAnim'],['move','التحريك','كي فريم وتحريك']],
-  t:[['cut','تقسيم',()=>split()],['font','الخط','font'],['style','الشكل','shape'],['style','اللون','color'],['text','الحد','stroke'],['sticker','الظل','shadow'],['media','الخلفية','bg'],['list','المحاذاة','align'],['adjust','المسافات','spacing'],['anim','الحركة','anim'],['kf','كي فريم','kf']],
+  m:[['cut','تقسيم',()=>split()],['freeze','تجميد',()=>freezeFrame()],['speech','كتابة تلقائية',()=>autoCaption(getSel(),sel.k)],['speed','السرعة','السرعة'],['vol','الصوت','pVol'],['adjust','ضبط','فلتر'],['fx','تأثير','تأثيرات'],['crop','قص','قص الصورة'],['voice','مغيّر الصوت','مغيّر الصوت'],['mask','قناع','القناع'],['green','شاشة خضراء','الشاشة الخضراء'],['silence','حذف الصمت','حذف الأجزاء'],['extract','استخراج الصوت',()=>{const s=getSel();if(s)extractAudio(s)}],['anim','الحركة','secAnim'],['move','التحريك','كي فريم وتحريك']],
+  t:[['cut','تقسيم',()=>split()],['style','قوالب','tpl'],['font','الخط','font'],['style','الشكل','shape'],['style','اللون','color'],['text','الحد','stroke'],['sticker','الظل','shadow'],['media','الخلفية','bg'],['list','المحاذاة','align'],['adjust','المسافات','spacing'],['anim','الحركة','anim'],['kf','كي فريم','kf']],
   a:[['cut','تقسيم',()=>split()],['vol','الصوت','pVol'],['voice','مغيّر الصوت','مغيّر الصوت'],['speech','كتابة تلقائية',()=>autoCaption(getSel(),sel.k)],['silence','حذف الصمت','حذف الأجزاء'],['kf','كي فريم','كي فريم للصوت']]};
 MT.o=MT.m.filter(x=>x[1]!=='استخراج الصوت');
 function openSec(key){
-  if(sel&&sel.k==='t'&&['font','shape','color','stroke','shadow','bg','align','spacing','anim','kf'].includes(key)){$('#props')._tab=key;renderProps();openSheet('props');return}
+  if(sel&&sel.k==='t'&&['tpl','font','shape','color','stroke','shadow','bg','align','spacing','anim','kf'].includes(key)){$('#props')._tab=key;renderProps();openSheet('props');return}
   openSheet('props');setTimeout(()=>{const pr=$('#props');let el=pr.querySelector('#'+key);if(!el)el=[...pr.querySelectorAll('h4.sec')].find(h=>h.textContent.includes(key));if(el)el.scrollIntoView({block:'start',behavior:'smooth'})},80);
 }
 const ICONS={cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
@@ -1248,7 +1278,7 @@ const ICONS={cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><pa
   move:'<path d="M5 9 2 12l3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',font:'<path d="M4 20 10 4h1l6 16M6.5 14h8"/><path d="M17 20h4"/>',
   style:'<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1 0 2-.8 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8z"/>',
   anim:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/>',
-  swap:'<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',home:'<path d="M3 11 12 3l9 8M5 9v12h14V9"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  freeze:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M10 8v8M14 8v8"/>',swap:'<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',home:'<path d="M3 11 12 3l9 8M5 9v12h14V9"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',dl:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',redo:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>',
   play:'<path d="M7 4v16l13-8z" fill="currentColor"/>',pause:'<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/>',
   skipb:'<path d="M6 5v14"/><path d="M19 5 9 12l10 7z" fill="currentColor"/>',rew:'<path d="M11 6 3 12l8 6zM21 6l-8 6 8 6z" fill="currentColor"/>',fwd:'<path d="m13 6 8 6-8 6zM3 6l8 6-8 6z" fill="currentColor"/>',
@@ -1347,7 +1377,8 @@ function renderProps(){
         <label class="fup" for="fontFile"><b>＋</b>خط من جهازك<small>TTF · OTF · WOFF</small></label></div>
         ${rng('pSize','الحجم',16,Math.round(cv.width*.25),1,s.size,s.size)}
         <div class="field"><span class="lab">السماكة</span>${chips('weight',[[400,'عادي'],[700,'عريض'],[800,'أعرض']],+s.weight)}</div>`,
-      shape:`<div class="field"><span class="lab">قوالب جاهزة</span><div class="presets">${PRESETS.map(([n,p],i)=>`<button data-preset="${i}" style="font-family:'${p.font}';color:${p.color};${p.bg?`background:${p.bgColor};`:''}${p.stroke?`-webkit-text-stroke:1px ${p.strokeColor};`:''}${p.glow?`text-shadow:0 0 8px ${p.color};`:''}">${n}</button>`).join('')}</div></div>
+      tpl:`<div class="presets tpls">${PRESETS.map(([n,p],i)=>`<button data-preset="${i}"><span style="${presetCss(p)}">${n}</span></button>`).join('')}</div>`,
+      shape:`
         ${rng('pOp','الشفافية',.1,1,.05,s.opacity,Math.round(s.opacity*100)+'%')}`,
       color:`<div class="field"><span class="lab">لون النص</span><div class="sw">${sw('color',s.color)}<input type="color" id="pColor" value="${s.color}" aria-label="لون مخصص"></div></div>`,
       stroke:`${tr2('stroke','السماكة',0,1.5,.05,'%')}<div class="field"><span class="lab">لون الحد</span><div class="sw">${sw('scolor',s.strokeColor)}<input type="color" id="pSColor" value="${s.strokeColor}" aria-label="لون مخصص"></div></div>`,
@@ -1368,7 +1399,7 @@ function renderProps(){
       kf:kfPanel(s,'t')};
     el.innerHTML=`<h3>خصائص النص ${x}</h3>
     <div class="field"><label for="pText">النص</label><textarea id="pText" dir="rtl">${esc(s.text)}</textarea></div>
-    <div class="tabs ttabs">${[['font','الخط'],['shape','الشكل'],['color','اللون'],['stroke','الحد'],['shadow','الظل'],['bg','الخلفية'],['align','المحاذاة'],['spacing','المسافات'],['anim','الحركة'],['kf','كي فريم']].map(([k,n])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${n}</button>`).join('')}</div>${body[tab]||body.font}
+    <div class="tabs ttabs">${[['tpl','قوالب'],['font','الخط'],['shape','الشكل'],['color','اللون'],['stroke','الحد'],['shadow','الظل'],['bg','الخلفية'],['align','المحاذاة'],['spacing','المسافات'],['anim','الحركة'],['kf','كي فريم']].map(([k,n])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${n}</button>`).join('')}</div>${body[tab]||body.font}
     ${s.sticker||P.texts.filter(t=>!t.sticker).length<2?'':`<div class="applyall"><button id="pAll" class="primary">${ic('copy',16)} تطبيق على كل النصوص</button><label><input type="checkbox" id="pAllPos"> حتى المكان والحجم</label></div>`}`;
     let c=0;const once=()=>{if(!c){commit();c=1}};
     const set=(k,v,re=true)=>{commit();s[k]=v;if(re)renderProps()};
@@ -1388,7 +1419,7 @@ function renderProps(){
     el.querySelectorAll('[data-kara]').forEach(b=>b.onclick=()=>{set('kara',b.dataset.kara);previewAnim(s)});
     el.querySelectorAll('[data-hl]').forEach(b=>b.onclick=()=>set('hl',b.dataset.hl));
     el.querySelectorAll('[data-aout]').forEach(b=>b.onclick=()=>{set('aout',b.dataset.aout);previewAnim(s,true)});
-    el.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{commit();Object.assign(s,PRESETS[+b.dataset.preset][1]);renderProps()});
+    el.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{commit();const p=PRESETS[+b.dataset.preset][1];Object.assign(s,TBASE,p);if(!p.ain)s.ain=s.ain||'fade';renderProps();if(p.ain){pause();seek(s.start);play();const st=s.start,chk=()=>{if(!playing)return;if(time>=st+1.3){pause()}else requestAnimationFrame(chk)};requestAnimationFrame(chk)}});
     const bindR=(id,k,f)=>{const r=$('#'+id);if(!r)return;r.addEventListener('pointerdown',once);r.addEventListener('input',e=>{once();s[k]=+e.target.value;$('#'+id+'V').textContent=f(s[k])})};
     bindR('pSize','size',v=>v);bindR('pStroke','stroke',v=>Math.round(v*100)+'%');bindR('pShadow','shadow',v=>Math.round(v*100)+'%');bindR('pOp','opacity',v=>Math.round(v*100)+'%');
     const pc=$('#pColor');if(pc)pc.addEventListener('input',e=>{once();s.color=e.target.value});
@@ -1519,7 +1550,7 @@ $('#kfBtn').onclick=kfToggle;
 function kfToggle(){const s=getSel();if(!s||sel.k==='tr')return toast('اختر نص أو مقطع أول');commit();const t=lt(sel.k,s),h=kfAt(s,t);if(h){s.kf.splice(s.kf.indexOf(h),1);toast('تم حذف الكي فريم')}else{addKf(s,t);selKf={id:s.id};toast('تمت إضافة كي فريم')}if(sel.k==='t')$('#props')._tab='kf';refresh();openSheet('props')}
 function applyTheme(th){document.documentElement.setAttribute('data-theme',th);const b=$('#themeBtn');b.innerHTML=ic(th==='dark'?'sun':'moon',18);b.title=th==='dark'?'الوضع الصباحي':'الوضع الليلي'}
 {let th0=null;try{th0=localStorage.getItem('laqta-theme')}catch(e){}applyTheme(th0||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))}
-$('#themeBtn').onclick=()=>{const n=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';applyTheme(n);try{localStorage.setItem('laqta-theme',n)}catch(e){}};$('#split').onclick=split;$('#del').onclick=del;$('#dup').onclick=dup;$('#undo').onclick=undo;$('#redo').onclick=redo;
+$('#themeBtn').onclick=()=>{const n=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';applyTheme(n);try{localStorage.setItem('laqta-theme',n)}catch(e){}};$('#split').onclick=split;$('#freezeBtn').onclick=freezeFrame;$('#del').onclick=del;$('#dup').onclick=dup;$('#undo').onclick=undo;$('#redo').onclick=redo;
 document.addEventListener('keydown',e=>{
   if(exporting||e.target.matches('textarea,input,select'))return;
   const z=e.key.toLowerCase();
@@ -1528,6 +1559,7 @@ document.addEventListener('keydown',e=>{
   else if((e.ctrlKey||e.metaKey)&&z==='y'){e.preventDefault();redo()}
   else if(z==='s'&&!e.ctrlKey&&!e.metaKey)split();
   else if(z==='k'&&!e.ctrlKey&&!e.metaKey)kfToggle();
+  else if(z==='f'&&!e.ctrlKey&&!e.metaKey)freezeFrame();
   else if(e.key==='Delete'||e.key==='Backspace')del();
   else if(e.key==='ArrowLeft')seek(time-(e.shiftKey?1:1/30));else if(e.key==='ArrowRight')seek(time+(e.shiftKey?1:1/30));
 });
@@ -1993,7 +2025,7 @@ function renderCaps(el){
   const L=caps(),x=`<button class="mob sheet-x" data-close>${ic('x',18)}</button>`;
   el.innerHTML=`<h3>قائمة النصوص <small>${L.length} سطر</small> ${x}</h3>
   <div class="row" style="margin-bottom:10px"><button class="primary" id="cAdd">＋ سطر جديد</button><button id="cMerge" title="دمج السطر المحدد مع اللي بعده">دمج</button><button id="cClose">رجوع</button></div>
-  ${L.length?`<div class="field"><span class="lab">نمط موحد لكل الأسطر</span><div class="presets">${PRESETS.map(([n,p],i)=>`<button data-cpre="${i}" style="font-family:'${p.font}';color:${p.color};${p.bg?`background:${p.bgColor};`:''}${p.stroke?`-webkit-text-stroke:1px ${p.strokeColor};`:''}${p.glow?`text-shadow:0 0 8px ${p.color};`:''}">${n}</button>`).join('')}</div></div>
+  ${L.length?`<div class="field"><span class="lab">نمط موحد لكل الأسطر</span><div class="presets tpls">${PRESETS.map(([n,p],i)=>`<button data-cpre="${i}"><span style="${presetCss(p)}">${n}</span></button>`).join('')}</div></div>
   <div class="field"><span class="lab">كلمة بكلمة للكل</span><div class="chips">${KARA.map(([k,n])=>`<button data-ckara="${k}" class="${(L[0].kara||'none')===k?'on':''}">${n}</button>`).join('')}</div></div>
   <div class="field"><label for="cSize">حجم الخط للكل · <span id="cSizeV">${L[0].size}</span></label><input type="range" id="cSize" min="16" max="${Math.round(cv.width*.12)}" value="${L[0].size}"></div>
   <p class="hint" style="margin:0 0 10px">اضغط عشان تروح للسطر. اكتب الوقت بالشكل 0:12.5. يحط السطر فوق الشاشة، ويرجعه تحت.</p>`:'<p class="hint">ما فيه أسطر للحين. استخدم «كتابة تلقائية» أو اضغط «＋ سطر جديد».</p>'}
@@ -2006,7 +2038,7 @@ function renderCaps(el){
   $('#cMerge').onclick=()=>{const L2=caps(),i=L2.findIndex(t=>sel&&t.id===sel.id);if(i<0||i>=L2.length-1)return toast('اختر سطر عشان تدمجه مع اللي بعده');commit();const a=L2[i],b=L2[i+1];a.text=a.text+' '+b.text;a.dur=b.start+b.dur-a.start;P.texts.splice(P.texts.indexOf(b),1);refresh()};
   $('#cClose').onclick=()=>{propsMode=null;sel=null;refresh()};
   el.querySelectorAll('[data-ckara]').forEach(b=>b.onclick=()=>{commit();caps().forEach(t=>t.kara=b.dataset.ckara);refresh()});
-  el.querySelectorAll('[data-cpre]').forEach(b=>b.onclick=()=>{commit();const pr=PRESETS[+b.dataset.cpre][1];caps().forEach(t=>Object.assign(t,pr));refresh();toast('تم تطبيق النمط على كل الأسطر')});
+  el.querySelectorAll('[data-cpre]').forEach(b=>b.onclick=()=>{commit();const pr=PRESETS[+b.dataset.cpre][1];caps().forEach(t=>{const an=t.ain;Object.assign(t,TBASE,pr);t.ain=an});refresh();toast('تم تطبيق النمط على كل الأسطر')});
   const cs=$('#cSize');if(cs){let c=0;cs.addEventListener('input',e=>{if(!c){commit();c=1}caps().forEach(t=>t.size=+e.target.value);$('#cSizeV').textContent=e.target.value})}
   el.querySelectorAll('[data-cgo]').forEach(b=>b.onclick=()=>{const t=byId(b.dataset.cgo);pause();seek(t.start+.01);sel={k:'t',id:t.id};refresh()});
   el.querySelectorAll('[data-cs],[data-ce]').forEach(inp=>inp.onchange=()=>{const t=byId(inp.dataset.cs||inp.dataset.ce),v=parseT(inp.value);if(isNaN(v)){toast('اكتب الوقت مثل 0:12.5');return refresh()}commit();
