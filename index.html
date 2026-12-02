@@ -1590,7 +1590,7 @@ function startExport(){
 }
 async function loadMuxer(){if(window.Mp4Muxer)return;await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js';sc.onload=res;sc.onerror=()=>rej(new Error('muxer'));document.head.appendChild(sc)})}
 async function seekFrame(fps){
-  const waits=[],tol=.5/fps,need=(el,t)=>{if(!el)return;if(Math.abs(el.currentTime-t)>tol||el.readyState<2)waits.push(new Promise(r=>{const d=()=>{el.removeEventListener('seeked',d);r()};el.addEventListener('seeked',d);el.currentTime=t;setTimeout(d,3000)}))};
+  const waits=[],tol=.5/fps,need=(el,t)=>{if(!el)return;if(Math.abs(el.currentTime-t)>tol||el.readyState<2)waits.push(new Promise(r=>{const d=()=>{el.removeEventListener('seeked',d);r()};el.addEventListener('seeked',d);el.currentTime=t+.004;setTimeout(d,3000)}))};
   const mc=activeMain(time);if(mc){const m=media.get(mc.mid);if(m&&m.type==='video')need(m.el,mtime(mc,time-mc._s))}
   const pc=prevCross(time);if(pc){const m=media.get(pc.pv.mid);if(m&&m.type==='video')need(tPlayer(pc.pv).el,mtime(pc.pv,time-pc.pv._s))}
   for(const o of P.overlays){const m=media.get(o.mid);if(m&&m.type==='video'&&time>=o.start&&time<o.start+dur(o))need(oPlayer(o).el,mtime(o,time-o.start))}
@@ -1658,7 +1658,7 @@ async function startFast(sw){ // frame-by-frame render with WebCodecs: each fram
   const ve=new VideoEncoder({output:onV,error:e=>encErr=e});ve.configure(vcfg);
   exporting={fast:true};const t0=performance.now();
   try{
-    let i=0;
+    let i=0,fr=FAST_RATE,noFast=false,skipAt=-1;
     const emit=()=>{time=i/fps;draw();const ts=Math.round(i*1e6/fps);let key=i%(fps*2)===0;
       if(SPL&&i>0&&splitReq===null&&partBytes+(ve.encodeQueueSize+3)*frameB+aRate*(ts-partT0)/1e6+Math.min(SPL*.3,(frameB*fps+aRate)*lagS)>SPL){splitReq=ts;key=true}
       const vf=new VideoFrame(cv,{timestamp:ts,duration:Math.round(1e6/fps)});ve.encode(vf,{keyFrame:key});vf.close();i++;
@@ -1667,22 +1667,32 @@ async function startFast(sw){ // frame-by-frame render with WebCodecs: each fram
     const ovVideoAt=t=>P.overlays.some(o=>{const m=media.get(o.mid);return m&&m.type==='video'&&t>=o.start&&t<o.start+dur(o)});
     while(i<N&&!cancelled&&!encErr){
       time=i/fps;const mc=activeMain(time),m=mc&&media.get(mc.mid);
-      if(m&&m.type==='video'&&m.el.requestVideoFrameCallback&&!bgMode&&!ovVideoAt(time)&&!prevCross(time)){
+      if(m&&m.type==='video'&&m.el.requestVideoFrameCallback&&!bgMode&&!noFast&&!ovVideoAt(time)&&!prevCross(time)){
         // Play the clip faster than real time and take each decoded frame as it arrives; seeking frame by frame is far slower.
         const el=m.el,sp=mc.speed||1,nxc=P.main[P.main.indexOf(mc)+1],segEnd=Math.min(N/fps,mc._s+dur(mc),isCross(mc)&&nxc?nxc._s:1e9),from=mtime(mc,time-mc._s),startI=i;
-        el.muted=true;el.currentTime=from;await new Promise(r=>{if(!el.seeking&&Math.abs(el.currentTime-from)<.02&&el.readyState>=2)return r();const d=()=>{el.removeEventListener('seeked',d);r()};el.addEventListener('seeked',d);setTimeout(d,3000)});
-        el.playbackRate=Math.min(16,sp*FAST_RATE);await el.play().catch(()=>{});
+        el.muted=true;el.currentTime=from+.004;await new Promise(r=>{if(!el.seeking&&Math.abs(el.currentTime-from)<.02&&el.readyState>=2)return r();const d=()=>{el.removeEventListener('seeked',d);r()};el.addEventListener('seeked',d);setTimeout(d,3000)});
+        if(el.readyState>=2&&i/fps<segEnd)emit();
+        // start at normal speed while the decoder warms up, then speed up; the shortest gap between frames is remembered per video
+        el.playbackRate=sp;await el.play().catch(()=>{});let skipped=false,lastMT=from,minDt=m._minDt||1e9;
         await new Promise(res=>{let done=false,lastF=performance.now();const fin=()=>{if(!done){done=true;clearInterval(guard);res()}},guard=setInterval(()=>{if(el.paused||el.ended||bgMode||performance.now()-lastF>1200)fin()},300); // no frames (app in background, screen off): finish this stretch by seeking
           const onF=async(now,meta)=>{if(done)return;lastF=performance.now();if(cancelled||encErr){clearInterval(guard);return fin()}
-            const tl=mc._s+(meta.mediaTime-mc.in)/sp;
+            const mt=meta.mediaTime,tl=mc._s+(mt-mc.in)/sp;
+            // The phone could not keep up and skipped source frames: copying this frame into the gap is what made exports
+            // stutter. Stop, slow the player down and replay from the first missing frame. If the same gap shows up again
+            // at a slower speed, the video itself has no frames there (screen recordings often don't), so keep it.
+            if(mt-from>.35&&el.playbackRate!==Math.min(16,sp*fr))el.playbackRate=Math.min(16,sp*fr);
+            if(lastMT!=null){const dt=mt-lastMT;if(dt>1e-4&&dt<minDt){minDt=dt;m._minDt=dt}
+              if(dt>minDt*1.6&&(i+1.5)/fps<=tl+1/fps&&i!==skipAt){skipAt=i;skipped=true;return fin()}}
+            lastMT=mt;
             while(i<N&&(i+.5)/fps<=tl+1/fps&&i/fps<segEnd)emit();
             if(i/fps>=segEnd||i>=N){clearInterval(guard);return fin()}
             if(ve.encodeQueueSize>12){el.pause();await drain();await el.play().catch(()=>{})}
             el.requestVideoFrameCallback(onF)};
           el.requestVideoFrameCallback(onF)});
         el.pause();el.muted=false;el.playbackRate=1;
-        while(i<N&&i/fps<segEnd&&!cancelled){await seekFrame(fps);emit()} // tail frames the player skipped at the very end
-        if(i===startI){await seekFrame(fps);emit()}
+        if(skipped){if(fr>.5)fr=Math.max(.5,fr*.6);else noFast=true;if(i===startI){time=i/fps;await seekFrame(fps);emit()}}
+        else{while(i<N&&i/fps<segEnd&&!cancelled){time=i/fps;await seekFrame(fps);emit()} // tail frames the player skipped at the very end
+          if(i===startI){time=i/fps;await seekFrame(fps);emit()}}
       }else{await seekFrame(fps);emit()}
       await drain();await yieldNow();
     }
