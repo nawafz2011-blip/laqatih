@@ -869,7 +869,7 @@ const arNum=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]),ayahMark=n=
 // letters only, so the mushaf spelling and a plain spelling of the same word compare equal
 const qsk=t=>t.normalize('NFD').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08F0-\u08F2\u0640\u2060\u200e\u200f]/g,'').replace(/[\u06CC\u0649\u0626]/g,'ي').replace(/[\u0671\u0622\u0623\u0625]/g,'ا').replace(/\u0624/g,'و').replace(/\u0629/g,'ه').replace(/[^\u0621-\u064A\s]/g,'');
 const qkey=w=>qsk(w).replace(/[اءو]/g,m=>m==='ء'?'':m).replace(/ا/g,'').replace(/\s/g,'');
-function qWords(){if(QW)return QW;QW=[];QD.forEach((su,si)=>su.forEach((v,ai)=>v.split(/\s+/).forEach(w=>{const k=qkey(w);if(k)QW.push({s:si,a:ai,k})})));return QW}
+function qWords(){if(QW)return QW;QW=[];QD.forEach((su,si)=>su.forEach((v,ai)=>v.split(/\s+/).forEach((w,wi)=>{const k=qkey(w);if(k)QW.push({s:si,a:ai,k,wi})})));return QW}
 function wsim(a,b){if(a===b)return 1;const n=a.length,m=b.length;if(!n||!m)return 0;let p=Array.from({length:m+1},(_,j)=>j);for(let i=1;i<=n;i++){const c=[i];for(let j=1;j<=m;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return 1-p[m]/Math.max(n,m)}
 // Match what was heard to the mushaf: vote for where it starts from word pairs, then align word by word in that stretch.
 function qAlign(heard){
@@ -886,18 +886,23 @@ function ayahsFromAlign(al){ // first and last aligned word time per ayah, gaps 
   const W=qWords(),{pairs,T}=al,a0=pairs[0][1],a1=pairs[pairs.length-1][1],first=W[a0],last=W[a1],list=[];
   for(let s=first.s;s<=last.s;s++)for(let a=(s===first.s?first.a:0);a<=(s===last.s?last.a:QD[s].length-1);a++)list.push({s,a,t:null,e:null});
   const key=(s,a)=>s*1000+a,pos=new Map(list.map((x,i)=>[key(x.s,x.a),i]));
-  for(const [tj,qi] of pairs){const w=W[qi],x=list[pos.get(key(w.s,w.a))];if(!x)continue;x.n=(x.n||0)+1;const t=T[tj];if(x.t==null||t.t<x.t)x.t=t.t;if(x.e==null||t.e>x.e)x.e=t.e}
+  for(const [tj,qi] of pairs){const w=W[qi],x=list[pos.get(key(w.s,w.a))];if(!x)continue;x.n=(x.n||0)+1;if(x.fw==null||w.wi<x.fw)x.fw=w.wi;const t=T[tj];if(x.t==null||t.t<x.t)x.t=t.t;if(x.e==null||t.e>x.e)x.e=t.e}
   // an ayah at either end that only matched a word or two (e.g. «الرجيم» of the isti'adha against «الحكيم») is not really in the clip
   const wc=x=>QD[x.s][x.a].split(/\s+/).length,weak=x=>(x.n||0)<Math.max(2,wc(x)*.3);while(list.length>1&&weak(list[0]))list.shift();while(list.length>1&&weak(list[list.length-1]))list.pop();
   for(let i=0;i<list.length;i++)if(list[i].t==null){let p=i-1,nx=i+1;while(nx<list.length&&list[nx].t==null)nx++;const a=p>=0?list[p].e:list[nx]?list[nx].t-2:0,b=nx<list.length?list[nx].t:a+2*(nx-i);for(let k=i;k<nx;k++){list[k].t=a+(b-a)*(k-i)/(nx-i);list[k].e=a+(b-a)*(k-i+1)/(nx-i)}i=nx-1}
   for(let i=0;i<list.length-1;i++)list[i].e=Math.max(list[i].e,list[i+1].t-.05),list[i].e=Math.min(list[i].e,list[i+1].t);return list}
+function snapToOnsets(list,on){ // ayah starts land where the reciter starts speaking after a stop (shown a moment early)
+  if(!on||!on.length)return list;let lo=0;
+  for(let i=0;i<list.length;i++){const x=list[i],min=i?list[i-1].t+.5:-1e9;let best=null;for(const o of on){if(o<x.t-5||o>x.t+.8||o<=min)continue;if(best==null||Math.abs(o-x.t)<Math.abs(best-x.t))best=o}
+    if(best!=null)x.t=Math.max(min,best-.2)}
+  for(let i=0;i<list.length-1;i++)list[i].e=list[i+1].t;return list}
 async function speechPauses(c,from){ // voiced stretches of a clip's sound (timeline seconds), for snapping ayahs to the reciter's stops
   const m=media.get(c.mid);if(!m||!m.file||m.type==='image')return null;const ab=await new OfflineAudioContext(1,1,16000).decodeAudioData(await m.file.arrayBuffer());
   const d=ab.getChannelData(0),sr=ab.sampleRate,hop=Math.round(sr*.05),sp=c.speed||1,st=Math.floor(c.in*sr),en=Math.min(d.length,Math.floor(c.out*sr)),E=[];
   for(let i=st;i<en;i+=hop){let e=0;for(let j=i;j<Math.min(en,i+hop);j+=2)e+=d[j]*d[j];E.push(e/(hop/2))}
-  const srt=[...E].sort((a,b)=>a-b),thr=Math.max(1e-6,srt[Math.floor(srt.length*.6)]*.12),T=i=>c._s+i*.05/sp,pauses=[];let run=0;
-  for(let i=0;i<=E.length;i++){if(i<E.length&&E[i]<thr)run++;else{if(run*.05>=.3)pauses.push((T(i-run)+T(i))/2);run=0}}
-  let a=E.findIndex(x=>x>=thr),b=E.length-1;while(b>0&&E[b]<thr)b--;return{pauses:pauses.filter(p=>p>from),start:Math.max(from,T(Math.max(0,a))),end:T(b+1)}}
+  const srt=[...E].sort((a,b)=>a-b),thr=Math.max(1e-6,srt[Math.floor(srt.length*.6)]*.12),T=i=>c._s+i*.05/sp,pauses=[],onsets=[];let a0=E.findIndex(x=>x>=thr);if(a0>=0)onsets.push(T(a0));let run=0;
+  for(let i=0;i<=E.length;i++){if(i<E.length&&E[i]<thr)run++;else{if(run*.05>=.3){pauses.push((T(i-run)+T(i))/2);onsets.push(T(i))}run=0}}
+  let a=E.findIndex(x=>x>=thr),b=E.length-1;while(b>0&&E[b]<thr)b--;return{pauses:pauses.filter(p=>p>from),onsets:onsets.filter(p=>p>=from-.05),start:Math.max(from,T(Math.max(0,a))),end:T(b+1)}}
 function qPlace(list,o){ // put the ayahs on the timeline (and optionally the surah name and Tafsir al-Muyassar)
   commit();const W=cv.width,made=[];if(o.title&&list.length){const s0=list[0].s;P.texts.push(norm({id:uid(),text:'سورة '+SURAS[s0],start:+Math.max(0,list[0].t-.2).toFixed(2),dur:3,size:Math.round(W*.07),color:'#f4e3b5',font:'Amiri Quran',weight:400,x:.5,y:.16,bg:false,shadow:.6,ain:'fade',aout:'fade'}))}
   for(const x of list){const words=QD[x.s][x.a].split(/\s+/),parts=[],mx=o.split?12:1e9;for(let i=0;i<words.length;i+=mx)parts.push(words.slice(i,i+mx));
@@ -933,15 +938,28 @@ async function openQuran(){
       layout();const mc=(sel&&sel.k==='m'&&getSel())||activeMain(time)||P.main.find(x=>(media.get(x.mid)||{}).type==='video');
       if(qOpt.tab==='auto'){if(!mc)return toast('أضف فيديو فيه تلاوة أول');const m=media.get(mc.mid);if(!m||!m.file||m.type==='image')return toast('هذا المقطع ما فيه صوت');
         if(isPhone()&&!asrOpt.phoneSet){asrOpt.model='onnx-community/whisper-base';asrOpt.phoneSet=true}
-        return runAsr(mc,'m',m,asrOpt.model,got=>{
+        return runAsr(mc,'m',m,asrOpt.model,async got=>{
           const heard=[];for(const ch of got){const ws=ch.text.split(/\s+/).filter(Boolean),dd=(ch.e-ch.s)/Math.max(1,ws.length);ws.forEach((w,i)=>heard.push({k:qkey(w),t:ch.s+i*dd,e:ch.s+(i+1)*dd}))}
           const al=qAlign(heard);if(!al)return toast('ما قدرنا نعرف الآيات من التلاوة. جرّب «اختر الآيات»');
-          const list=ayahsFromAlign(al),n=qPlace(list,qOpt);toast(`سورة ${SURAS[list[0].s]} من آية ${arNum(list[0].a+1)} إلى ${arNum(list.at(-1).a+1)}. راجع الأوقات من قائمة النصوص`)})}
+          const list=ayahsFromAlign(al);
+          for(const x of list)if(x.fw>0&&x.n){const per=Math.min(.7,Math.max(.25,(x.e-x.t)/Math.max(1,x.n)));x.t-=x.fw*per}
+          for(let i=1;i<list.length;i++)list[i].t=Math.max(list[i].t,list[i-1].t+.3);
+          let sp=null;try{sp=await speechPauses(mc,mc._s)}catch(e){}snapToOnsets(list,sp&&sp.onsets);
+          const n=qPlace(list,qOpt);toast(`سورة ${SURAS[list[0].s]} من آية ${arNum(list[0].a+1)} إلى ${arNum(list.at(-1).a+1)}. راجع الأوقات من قائمة النصوص`)})}
       const S=qOpt.s,A=[];for(let a=qOpt.a0-1;a<qOpt.a1;a++)A.push(a);const t0=time;let list;
       if(qOpt.mode==='fixed'||!mc)list=A.map((a,i)=>({s:S,a,t:t0+i*qOpt.secs,e:t0+(i+1)*qOpt.secs}));
       else{showOv(`<h2>القرآن الكريم</h2><p>جاري سماع وقفات القارئ…</p>`);let sp=null;try{sp=await speechPauses(mc,t0)}catch(e){}
         const st=sp?sp.start:t0,en=sp&&sp.end>st+1?sp.end:st+A.length*qOpt.secs,len=A.map(a=>qsk(QD[S][a]).replace(/\s/g,'').length),tot=len.reduce((x,y)=>x+y,0);
-        let acc=0;const bd=[st];A.forEach((a,i)=>{acc+=len[i];let b=st+(en-st)*acc/tot;if(i<A.length-1&&sp&&sp.pauses.length){const win=(en-st)*len[i]/tot*.45;let best=null;for(const p of sp.pauses)if(Math.abs(p-b)<=win&&p>bd[i]+.4&&(best==null||Math.abs(p-b)<Math.abs(best-b)))best=p;if(best!=null)b=best}bd.push(b)});
+        let acc=0;const est=[];A.forEach((a,i)=>{acc+=len[i];est.push(st+(en-st)*acc/tot)});est.pop();
+        // each boundary between ayahs goes on one of the reciter's restarts: pick, in order, the restarts closest to where
+        // the ayah lengths say the boundaries should be (when there are fewer restarts than boundaries, the length estimate stays)
+        const on=sp?sp.onsets.filter(o=>o>st+.4&&o<en-.2):[],K=est.length,M=on.length,bd=[st];
+        if(K&&M>=K){const C=Array.from({length:K},()=>new Float64Array(M).fill(1e9)),P=Array.from({length:K},()=>new Int32Array(M).fill(-1));
+          for(let j=0;j<M;j++)C[0][j]=Math.abs(on[j]-est[0]);
+          for(let i=1;i<K;i++){let bv=1e9,bj=-1;for(let j=0;j<M;j++){if(j>0&&C[i-1][j-1]<bv){bv=C[i-1][j-1];bj=j-1}if(bj>=0){C[i][j]=bv+Math.abs(on[j]-est[i]);P[i][j]=bj}}}
+          let j=0;for(let q=1;q<M;q++)if(C[K-1][q]<C[K-1][j])j=q;const pick=[];for(let i=K-1;i>=0;i--){pick.unshift(on[j]);j=P[i][j]}pick.forEach(o=>bd.push(o-.2))}
+        else est.forEach((b,i)=>{const win=(en-st)*len[i]/tot*.6;let best=null;for(const o of on)if(Math.abs(o-b)<=win&&o>bd[i]+.4&&(best==null||Math.abs(o-b)<Math.abs(best-b)))best=o;bd.push(best!=null?best-.2:b)});
+        bd.push(en);
         list=A.map((a,i)=>({s:S,a,t:bd[i],e:bd[i+1]}))}
       hideOv();const n=qPlace(list,qOpt);toast(`تمت إضافة ${arNum(A.length)} آية. تقدر تعدل وقت كل آية من قائمة النصوص`)}};
   view()}
