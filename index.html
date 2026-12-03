@@ -58,6 +58,9 @@ h3 small{color:var(--mute);font-weight:400}
 #box{flex:1;min-height:0;display:grid;place-items:center;padding:14px;position:relative}
 #rotBadge{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:8;background:#000a;color:#fff;font:600 13px/1 ui-monospace,monospace;padding:5px 10px;border-radius:99px;direction:ltr;pointer-events:none}
 #rotBadge.on{background:var(--accent)}
+#qsync{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 10px 40px #0008;display:flex;flex-direction:column;gap:8px;text-align:right;max-width:560px;margin:0 auto}
+#qsync label{font-size:12.5px;color:var(--mute)}.qsrow{display:flex;gap:8px;align-items:center}.qsrow input{flex:1}.qsrow button{flex:1;justify-content:center}
+#qsync .big{padding:18px;font-size:17px;justify-content:center}.qsnext{font:20px/1.8 'Amiri Quran',serif;text-align:center;background:var(--panel2);border-radius:10px;padding:4px 8px}
 .qprev{font:24px/2 'Amiri Quran',serif;direction:rtl;text-align:center;background:var(--panel2);border-radius:12px;padding:8px 12px;margin:6px 0 10px}
 .tafbox{max-height:42vh;overflow:auto;text-align:right;line-height:1.9;background:var(--panel2);border-radius:12px;padding:12px;margin:10px 0;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
 #ovCard select{width:100%;padding:10px;border-radius:10px;background:var(--panel2);color:var(--text);border:1px solid var(--line);font:inherit}
@@ -925,6 +928,7 @@ async function openQuran(){
       <div class="field" style="text-align:right"><span class="lab">التوقيت (يبدأ من مكان المؤشر)</span><div class="chips"><button data-qm="pause" class="${qOpt.mode==='pause'?'on':''}">على وقفات القارئ</button><button data-qm="fixed" class="${qOpt.mode==='fixed'?'on':''}">مدة ثابتة لكل آية</button>${qOpt.mode==='fixed'?`<input id="qSecs" type="number" min="1" max="60" value="${qOpt.secs}" style="width:70px"> ث`:''}</div></div>
       <p class="qprev">${esc(QD[S][qOpt.a0-1])} ${ayahMark(qOpt.a0)}</p>`}
     ${ck('num','رقم الآية في آخرها')}${ck('title','اسم السورة في البداية')}${ck('taf','التفسير الميسّر تحت الآية')}${ck('split','قسّم الآية الطويلة على أكثر من شاشة')}
+    ${P.texts.some(t=>t.quran)?`<button id="qSync" style="width:100%;margin-top:8px">${ic('speed',15)} ضبط توقيت الآيات الموجودة</button>`:''}
     <div class="row" style="margin-top:12px"><button class="primary" id="qGo">${qOpt.tab==='auto'?'اسمع واكتب الآيات':'أضف الآيات'}</button><button id="qX">إلغاء</button></div>`);
     const save=()=>{try{localStorage.setItem('laqta-quran',JSON.stringify(qOpt))}catch(_){}};
     document.querySelectorAll('[data-qt]').forEach(b=>b.onclick=()=>{qOpt.tab=b.dataset.qt;view()});
@@ -933,7 +937,7 @@ async function openQuran(){
     if($('#qS'))$('#qS').onchange=e=>{qOpt.s=+e.target.value;qOpt.a0=1;qOpt.a1=QD[qOpt.s].length;view()};
     if($('#qA0'))$('#qA0').onchange=e=>{qOpt.a0=+e.target.value;view()};if($('#qA1'))$('#qA1').onchange=e=>{qOpt.a1=+e.target.value;view()};
     if($('#qSecs'))$('#qSecs').onchange=e=>{qOpt.secs=clamp(+e.target.value||5,1,60)};
-    $('#qX').onclick=hideOv;
+    $('#qX').onclick=hideOv;if($('#qSync'))$('#qSync').onclick=()=>openQSync();
     $('#qGo').onclick=async()=>{save();if(qOpt.taf)try{await loadMuyassar()}catch(e){qOpt.taf=false;toast('ما قدرنا نفتح التفسير، بنضيف الآيات بدونه')}
       layout();const mc=(sel&&sel.k==='m'&&getSel())||activeMain(time)||P.main.find(x=>(media.get(x.mid)||{}).type==='video');
       if(qOpt.tab==='auto'){if(!mc)return toast('أضف فيديو فيه تلاوة أول');const m=media.get(mc.mid);if(!m||!m.file||m.type==='image')return toast('هذا المقطع ما فيه صوت');
@@ -945,7 +949,7 @@ async function openQuran(){
           for(const x of list)if(x.fw>0&&x.n){const per=Math.min(.7,Math.max(.25,(x.e-x.t)/Math.max(1,x.n)));x.t-=x.fw*per}
           for(let i=1;i<list.length;i++)list[i].t=Math.max(list[i].t,list[i-1].t+.3);
           let sp=null;try{sp=await speechPauses(mc,mc._s)}catch(e){}snapToOnsets(list,sp&&sp.onsets);
-          const n=qPlace(list,qOpt);toast(`سورة ${SURAS[list[0].s]} من آية ${arNum(list[0].a+1)} إلى ${arNum(list.at(-1).a+1)}. راجع الأوقات من قائمة النصوص`)})}
+          const n=qPlace(list,qOpt);toast(`سورة ${SURAS[list[0].s]} من آية ${arNum(list[0].a+1)} إلى ${arNum(list.at(-1).a+1)}. لو التوقيت مو مضبوط اضغط «توقيت الآيات»`)})}
       const S=qOpt.s,A=[];for(let a=qOpt.a0-1;a<qOpt.a1;a++)A.push(a);const t0=time;let list;
       if(qOpt.mode==='fixed'||!mc)list=A.map((a,i)=>({s:S,a,t:t0+i*qOpt.secs,e:t0+(i+1)*qOpt.secs}));
       else{showOv(`<h2>القرآن الكريم</h2><p>جاري سماع وقفات القارئ…</p>`);let sp=null;try{sp=await speechPauses(mc,t0)}catch(e){}
@@ -961,7 +965,7 @@ async function openQuran(){
         else est.forEach((b,i)=>{const win=(en-st)*len[i]/tot*.6;let best=null;for(const o of on)if(Math.abs(o-b)<=win&&o>bd[i]+.4&&(best==null||Math.abs(o-b)<Math.abs(best-b)))best=o;bd.push(best!=null?best-.2:b)});
         bd.push(en);
         list=A.map((a,i)=>({s:S,a,t:bd[i],e:bd[i+1]}))}
-      hideOv();const n=qPlace(list,qOpt);toast(`تمت إضافة ${arNum(A.length)} آية. تقدر تعدل وقت كل آية من قائمة النصوص`)}};
+      hideOv();const n=qPlace(list,qOpt);toast(`تمت إضافة ${arNum(A.length)} آية. لو التوقيت مو مضبوط اضغط «توقيت الآيات»`)}};
   view()}
 async function tafsirText(slug,s,a){
   if(slug==='muyassar'){await loadMuyassar();return TM[s][a]}
@@ -969,6 +973,32 @@ async function tafsirText(slug,s,a){
   const r=await fetch(`https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir/${slug}/${s+1}/${a+1}.json`);if(!r.ok)throw new Error('net');const t=((await r.json()).text||'').trim();
   try{await DB.put('kv',key,t)}catch(e){}return t}
 let tafSlug='muyassar';
+/* hand timing for the ayahs: move them all a little, or tap along with the reciter */
+function qGroups(){const g=new Map();for(const t of P.texts){const q=t.quran||t.tafsir;if(!q)continue;const k=q.s*1000+q.a;let x=g.get(k);if(!x)g.set(k,x={s:q.s,a:q.a,parts:[],taf:[]});(t.quran?x.parts:x.taf).push(t)}
+  const L=[...g.values()].filter(x=>x.parts.length);L.forEach(x=>{x.parts.sort((a,b)=>a.start-b.start);x.t=x.parts[0].start;const l=x.parts.at(-1);x.e=l.start+l.dur});return L.sort((a,b)=>a.t-b.t)}
+function qSet(x,t,e){e=Math.max(t+.3,e);const n=x.parts.map(p=>p.text.split(/\s+/).length),tot=n.reduce((a,b)=>a+b,0);let c=t;
+  x.parts.forEach((p,i)=>{const d=(e-t)*n[i]/tot;p.start=+c.toFixed(2);p.dur=+Math.max(.3,d).toFixed(2);c+=d});x.taf.forEach(p=>{p.start=+t.toFixed(2);p.dur=+(e-t).toFixed(2)});x.t=t;x.e=e}
+function openQSync(){
+  const G=qGroups();if(!G.length)return toast('ما فيه آيات. أضفها من أداة «القرآن» أول');closeSheets();hideOv();pause();commit();
+  const base=G.map(x=>[x.t,x.e]);let shift=0,tap=-1;$('#qsync')&&$('#qsync').remove();
+  const bar=document.createElement('div');bar.id='qsync';document.body.appendChild(bar);
+  const render=()=>{bar.innerHTML=tap<0?`<b>توقيت الآيات</b>
+      <label>قدّم أو أخّر كل الآيات · <span id="qsV">${shift>0?'+':''}${shift.toFixed(2)} ث</span></label>
+      <div class="qsrow"><button data-qs="-0.1">أبكر</button><input id="qsR" type="range" min="-3" max="3" step="0.05" value="${shift}"><button data-qs="0.1">أبطأ</button></div>
+      <div class="qsrow"><button id="qsTap" class="primary">اضغط مع القارئ</button><button id="qsPlay">${ic('play',14)} شغّل</button><button id="qsDone">تم</button></div>`
+    :`<b>اضغط الزر لحظة ما يبدأ القارئ كل آية</b><div class="qsnext">${esc(G[tap].parts[0].text.split(/\s+/).slice(0,6).join(' '))}…</div>
+      <button id="qsHit" class="primary big">بدأت الآية ${arNum(G[tap].a+1)}</button><div class="qsrow"><button id="qsBack">رجوع آية</button><button id="qsStop">إيقاف</button></div>`;
+    const apply=()=>{G.forEach((x,i)=>qSet(x,Math.max(0,base[i][0]+shift),Math.max(0,base[i][1]+shift)));renderTimeline();draw();const v=$('#qsV');if(v)v.textContent=(shift>0?'+':'')+shift.toFixed(2)+' ث'};
+    if($('#qsR'))$('#qsR').oninput=e=>{shift=+e.target.value;apply()};
+    bar.querySelectorAll('[data-qs]').forEach(b=>b.onclick=()=>{shift=clamp(+(shift+ +b.dataset.qs).toFixed(2),-3,3);$('#qsR').value=shift;apply()});
+    if($('#qsPlay'))$('#qsPlay').onclick=()=>{if(playing)pause();else{seek(Math.max(0,G[0].t-1));play()}};
+    if($('#qsDone'))$('#qsDone').onclick=()=>{pause();bar.remove();refresh();toast('تم حفظ التوقيت')};
+    if($('#qsTap'))$('#qsTap').onclick=()=>{base.splice(0,base.length,...G.map(x=>[x.t,x.e]));tap=0;render();pause();seek(Math.max(0,G[0].t-2));play()};
+    if($('#qsHit'))$('#qsHit').onclick=()=>{const T=Math.max(0,time-.15);if(tap>0)qSet(G[tap-1],G[tap-1].t,T);qSet(G[tap],T,T+Math.max(.5,base[tap][1]-base[tap][0]));
+      for(let k=tap+1;k<G.length;k++)if(G[k].t<G[k-1].e)qSet(G[k],G[k-1].e,Math.max(G[k-1].e+.5,G[k].e));renderTimeline();tap++;if(tap>=G.length){tap=-1;setTimeout(()=>{pause();base.splice(0,base.length,...G.map(x=>[x.t,x.e]));shift=0;render();toast('خلصت الآيات. شغّل وشوف')},1500)}else render()};
+    if($('#qsBack'))$('#qsBack').onclick=()=>{tap=Math.max(0,tap-1);pause();seek(Math.max(0,G[tap].t-2));play();render()};
+    if($('#qsStop'))$('#qsStop').onclick=()=>{pause();tap=-1;base.splice(0,base.length,...G.map(x=>[x.t,x.e]));shift=0;render()}};
+  render()}
 async function openTafsir(){const t=getSel();if(!t||!t.quran&&!t.tafsir)return toast('اختر آية من النصوص أول');const {s,a}=t.quran||t.tafsir;
   const view=async()=>{showOv(`<h2>تفسير سورة ${SURAS[s]} · آية ${arNum(a+1)}</h2><div class="chips" style="justify-content:center">${TAFASIR.map(([k,n])=>`<button data-taf="${k}" class="${tafSlug===k?'on':''}">${n}</button>`).join('')}</div>
     <div id="tafBox" class="tafbox">جاري الفتح…</div><p class="hint">تقدر تحدد جزء من التفسير وتضيفه، أو تضيفه كامل.</p><div class="row"><button class="primary" id="tafAdd">أضف كنص على الفيديو</button><button id="tafX">رجوع</button></div>`);
@@ -1395,7 +1425,7 @@ function placeClipBar(){
 const MT={
   none:[['book','القرآن',()=>openQuran()],['text','نص',()=>addText()],['speech','كتابة تلقائية',()=>autoCaption(null,'m')],['music','صوت',()=>{libTab='sounds';renderLib();openSheet('lib')}],['mic','تسجيل',()=>toggleRec()],['list','النصوص',()=>openCaps()],['layers','طبقة',()=>{libTab='files';renderLib();openSheet('lib');toast('اضغط زر الطبقة على أي فيديو أو صورة')}],['sticker','ستيكر',()=>{libTab='stickers';renderLib();openSheet('lib')}],['media','الوسائط',()=>{libTab='files';renderLib();openSheet('lib')}],['settings','المشروع',()=>openSheet('props')]],
   m:[['cut','تقسيم',()=>split()],['freeze','تجميد',()=>freezeFrame()],['mask','إخفاء جزء',()=>hideRegion()],['speech','كتابة تلقائية',()=>autoCaption(getSel(),sel.k)],['speed','السرعة','السرعة'],['vol','الصوت','pVol'],['adjust','ضبط','فلتر'],['fx','تأثير','تأثيرات'],['crop','قص','قص الصورة'],['voice','مغيّر الصوت','مغيّر الصوت'],['mask','قناع','القناع'],['green','شاشة خضراء','الشاشة الخضراء'],['silence','حذف الصمت','حذف الأجزاء'],['extract','استخراج الصوت',()=>{const s=getSel();if(s)extractAudio(s)}],['anim','الحركة','secAnim'],['move','التحريك','كي فريم وتحريك']],
-  t:[['cut','تقسيم',()=>split()],['book','التفسير',()=>openTafsir()],['style','قوالب','tpl'],['font','الخط','font'],['style','الشكل','shape'],['style','اللون','color'],['text','الحد','stroke'],['sticker','الظل','shadow'],['media','الخلفية','bg'],['list','المحاذاة','align'],['adjust','المسافات','spacing'],['anim','الحركة','anim'],['kf','كي فريم','kf']],
+  t:[['cut','تقسيم',()=>split()],['book','التفسير',()=>openTafsir()],['speed','توقيت الآيات',()=>openQSync()],['style','قوالب','tpl'],['font','الخط','font'],['style','الشكل','shape'],['style','اللون','color'],['text','الحد','stroke'],['sticker','الظل','shadow'],['media','الخلفية','bg'],['list','المحاذاة','align'],['adjust','المسافات','spacing'],['anim','الحركة','anim'],['kf','كي فريم','kf']],
   a:[['cut','تقسيم',()=>split()],['vol','الصوت','pVol'],['voice','مغيّر الصوت','مغيّر الصوت'],['speech','كتابة تلقائية',()=>autoCaption(getSel(),sel.k)],['silence','حذف الصمت','حذف الأجزاء'],['kf','كي فريم','كي فريم للصوت']]};
 MT.o=MT.m.filter(x=>x[1]!=='استخراج الصوت');
 function openSec(key){
