@@ -58,6 +58,7 @@ h3 small{color:var(--mute);font-weight:400}
 #box{flex:1;min-height:0;display:grid;place-items:center;padding:14px;position:relative}
 #rotBadge{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:8;background:#000a;color:#fff;font:600 13px/1 ui-monospace,monospace;padding:5px 10px;border-radius:99px;direction:ltr;pointer-events:none}
 #rotBadge.on{background:var(--accent)}
+.swc{width:28px;height:28px;border-radius:50%;padding:0;border:2px solid var(--line)}
 .clip.a i.beat{position:absolute;top:2px;width:2px;height:7px;margin-left:-1px;border-radius:2px;background:#ffd400;pointer-events:none;z-index:2}
 #qsync{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 10px 40px #0008;display:flex;flex-direction:column;gap:8px;text-align:right;max-width:560px;margin:0 auto}
 #qsync label{font-size:12.5px;color:var(--mute)}.qsrow{display:flex;gap:8px;align-items:center}.qsrow input{flex:1}.qsrow button{flex:1;justify-content:center}
@@ -101,7 +102,8 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{border-radius:20px;padding:4px 11px;font-size:12px}
 .chips button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--chip-on)}
-.fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:14px}
+.fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:14px;max-height:46vh;overflow:auto}
+.fq{width:100%;margin-bottom:8px}.fgroups{flex-wrap:nowrap;overflow-x:auto;margin-bottom:8px;scrollbar-width:none}.fgroups button{flex:0 0 auto}
 .fgrid button,.fup{flex-direction:column;gap:0;padding:8px 2px;justify-content:center;border-radius:10px;min-width:0}
 .fgrid button span{font-size:18px;line-height:1.4}
 .fgrid small,.fup small{font-family:var(--ui);font-size:10px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -745,6 +747,7 @@ function bindKf(it,kind){
 const TDEF={scale:1,rot:0,weight:700,align:'center',stroke:0,strokeColor:'#000000',shadow:.5,glow:false,opacity:1,bgColor:'rgba(0,0,0,.62)',ain:'fade',aout:'fade'};
 function norm(t){for(const k in TDEF)if(t[k]===undefined)t[k]=TDEF[k];return t}
 const ANIM_IN=[['none','بدون'],['fade','تلاشي'],['slide','انزلاق'],['zoom','تكبير'],['pop','قفزة'],['type','كتابة']];
+const ANIM_LOOP=[['none','بدون'],['pulse','نبض'],['swing','تأرجح'],['float','طفو'],['shake','اهتزاز'],['blink','وميض'],['wave','موجة'],['grow','تكبير بطيء']];
 const ANIM_OUT=[['none','بدون'],['fade','تلاشي'],['slide','انزلاق'],['zoom','تصغير']];
 const eo=x=>1-Math.pow(1-x,3),back=x=>1+2.7*Math.pow(x-1,3)+1.7*Math.pow(x-1,2);
 function anim(t){
@@ -1052,7 +1055,28 @@ const PRESETS=[
   ['أخبار',{font:'Tajawal',weight:800,color:'#ffffff',bg:true,bgHex:'#d62828',bgOp:1,bgR:.05,bgPad:.5}]];
 const presetCss=p=>{const q={...TBASE,...p};return `font-family:'${q.font}';font-weight:${q.weight};color:${q.color};${q.bg?`background:${hexA(q.bgHex,q.bgOp)};border-radius:${Math.round(q.bgR*14)}px;`:''}${q.stroke?`-webkit-text-stroke:${Math.min(4,q.stroke)}px ${q.strokeColor};`:''}${q.glow?`text-shadow:0 0 8px ${q.shColor||q.color};`:q.shadow>.5?`text-shadow:${q.shX/2||1}px ${q.shY/2||1}px 3px ${q.shColor};`:''}`};
 let customFonts=[];
-const allFonts=()=>[...FONTS,...customFonts];
+// Font library (Google Fonts, loaded only when shown or used): [family, name, group]
+const FONTLIB=[
+ ['Cairo','كايرو','m'],['Tajawal','تجوال','m'],['Almarai','المراعي','m'],['Alexandria','الإسكندرية','m'],['Readex Pro','ريدكس','m'],['IBM Plex Sans Arabic','بلكس','m'],['Noto Sans Arabic','نوتو','m'],['Mada','مدى','m'],['Vazirmatn','وزير','m'],['Zain','زين','m'],['Baloo Bhaijaan 2','بالو','m'],['Lemonada','ليمونادة','m'],['Playpen Sans Arabic','بلاي بن','m'],['Harmattan','هرمتان','m'],['El Messiri','المسيري','m'],['Changa','تشانجا','m'],
+ ['Reem Kufi','ريم كوفي','k'],['Reem Kufi Fun','ريم كوفي مرح','k'],['Reem Kufi Ink','ريم كوفي حبر','k'],['Kufam','كوفام','k'],['Noto Kufi Arabic','نوتو كوفي','k'],['Qahiri','قاهري','k'],['Handjet','هاندجت','k'],
+ ['Lalezar','لاله زار','d'],['Rakkas','رقّاص','d'],['Jomhuria','جمهورية','d'],['Katibeh','كاتبة','d'],['Blaka','بلاكا','d'],['Blaka Hollow','بلاكا مفرغ','d'],['Blaka Ink','بلاكا حبر','d'],['Badeen Display','بديع','d'],['Marhey','مرحي','d'],['Mirza','ميرزا','d'],
+ ['Amiri','أميري','n'],['Amiri Quran','خط المصحف','n'],['Scheherazade New','شهرزاد','n'],['Noto Naskh Arabic','نوتو نسخ','n'],['Lateef','لطيف','n'],['Markazi Text','مركزي','n'],['Alkalami','القلمي','n'],
+ ['Aref Ruqaa','عارف رقعة','r'],['Aref Ruqaa Ink','رقعة حبر','r'],['Ruwudu','رودو','r'],['Vibes','فايبز','r'],['Noto Nastaliq Urdu','نستعليق','r'],['Gulzar','كلزار','r'],
+ ['Poppins','Poppins','e'],['Montserrat','Montserrat','e'],['Bebas Neue','Bebas Neue','e'],['Anton','Anton','e'],['Oswald','Oswald','e'],['Archivo Black','Archivo Black','e'],['Abril Fatface','Abril Fatface','e'],['Playfair Display','Playfair','e'],['Pacifico','Pacifico','e'],['Lobster','Lobster','e'],['Dancing Script','Dancing Script','e'],['Great Vibes','Great Vibes','e'],['Satisfy','Satisfy','e'],['Caveat','Caveat','e'],['Permanent Marker','Permanent Marker','e'],['Shadows Into Light','Shadows Into Light','e'],['Bangers','Bangers','e'],['Righteous','Righteous','e'],['Bungee','Bungee','e'],['Monoton','Monoton','e'],['Press Start 2P','Press Start','e'],['Rubik','Rubik','e'],['Rubik Mono One','Rubik Mono','e'],['Rubik Bubbles','Rubik Bubbles','e'],['Rubik Wet Paint','Rubik Wet Paint','e'],['Rubik Glitch','Rubik Glitch','e'],['Fredoka','Fredoka','e']];
+const FGROUPS=[['all','الكل'],['recent','الأخيرة'],['m','عصري'],['k','كوفي'],['d','عناوين'],['n','نسخ وتراثي'],['r','رقعة ويد'],['e','إنجليزي'],['mine','خطوطك']];
+const fontReady=new Map(),fontPrev=new Set(),gfUrl=(f,x='')=>'https://fonts.googleapis.com/css2?family='+encodeURIComponent(f).replace(/%20/g,'+')+x+'&display=swap';
+function previewFont(f,txt){if(fontPrev.has(f)||!FONTLIB.some(x=>x[0]===f))return;fontPrev.add(f);const l=document.createElement('link');l.rel='stylesheet';l.href=gfUrl(f)+'&text='+encodeURIComponent(txt);document.head.appendChild(l)}
+function ensureFont(f){ // the whole family (regular and bold when it has one), then wait until the browser has it
+  if(!f||!FONTLIB.some(x=>x[0]===f))return Promise.resolve();if(fontReady.has(f))return fontReady.get(f);
+  const p=new Promise(res=>{const add=x=>{const l=document.createElement('link');l.rel='stylesheet';l.href=gfUrl(f,x);l.onload=()=>res();l.onerror=()=>{l.remove();if(x)add('');else res()};document.head.appendChild(l)};add(':wght@400;700')})
+    .then(()=>Promise.all([document.fonts.load(`400 40px "${f}"`,'أبجد Abc'),document.fonts.load(`700 40px "${f}"`,'أبجد Abc')]).catch(()=>{})).then(()=>{try{draw()}catch(e){}});
+  fontReady.set(f,p);return p}
+const usedFonts=()=>[...new Set(P.texts.map(t=>t.font))];
+const loadUsedFonts=()=>Promise.all(usedFonts().map(ensureFont));
+let fontGroup='all',fontQ='';
+const recentFonts=()=>{try{return JSON.parse(localStorage.getItem('laqta-recent-fonts')||'[]')}catch(e){return[]}};
+function noteFont(f){try{const r=recentFonts().filter(x=>x!==f);r.unshift(f);localStorage.setItem('laqta-recent-fonts',JSON.stringify(r.slice(0,12)))}catch(e){}}
+const allFonts=()=>{const seen=new Set();return [...FONTLIB.map(([f,n,g])=>[f,n,false,g]),...FONTS.map(([f,n])=>[f,n,false,'m']),...customFonts.map(([f,n])=>[f,n,true,'mine'])].filter(x=>!seen.has(x[0])&&seen.add(x[0]))};
 async function addFont(f){
   if(!/\.(ttf|otf|woff2?)$/i.test(f.name))return toast('الملف لازم يكون خط: TTF أو OTF أو WOFF');
   try{const fam='UF-'+uid(),buf=await f.arrayBuffer(),ff=new FontFace(fam,buf.slice(0));await ff.load();document.fonts.add(ff);
@@ -1074,7 +1098,11 @@ function draw(){
     const w=Math.max(...lines.map(l=>g.measureText(l).width)),h=lh*lines.length,cx=V.x*W,cy=V.y*H,pad=t.size*.35,sc=V.scale;
     t._box={x:cx-(w/2+pad)*sc,y:cy-(h/2+pad*.6)*sc,w:(w+pad*2)*sc,h:(h+pad*1.2)*sc};
     const A=anim(t);
-    g.save();g.translate(cx,cy+A.dy);g.rotate(V.rot*Math.PI/180);g.scale(A.scale*sc,A.scale*sc);g.globalAlpha=clamp(A.alpha,0,1);
+    const LP=t.aloop&&t.aloop!=='none'?t.aloop:null,lt0=time-t.start,wv=lt0*Math.PI*2;let lr=0,ls=1,lx=0,ly=0,la=1;
+    if(LP==='pulse')ls=1+.07*Math.abs(Math.sin(wv*.9));else if(LP==='swing')lr=6*Math.sin(wv*.7);else if(LP==='float')ly=t.size*.18*Math.sin(wv*.5);
+    else if(LP==='shake'){lx=t.size*.06*Math.sin(lt0*61);ly=t.size*.05*Math.cos(lt0*47)}else if(LP==='blink')la=.35+.65*Math.abs(Math.cos(wv*.8));
+    else if(LP==='wave'){lr=3*Math.sin(wv*.9);ly=t.size*.1*Math.sin(wv*.9+1)}else if(LP==='grow')ls=1+.15*clamp(lt0/Math.max(.5,t.dur),0,1);
+    g.save();g.translate(cx+lx,cy+A.dy+ly);g.rotate((V.rot+lr)*Math.PI/180);g.scale(A.scale*sc*ls,A.scale*sc*ls);g.globalAlpha=clamp(A.alpha*la,0,1);
     if(t.bg){const bp=t.size*(t.bgPad??.35);g.fillStyle=t.bgHex?hexA(t.bgHex,t.bgOp??.62):t.bgColor;roundRect(-w/2-bp,-h/2-bp*.6,w+bp*2,h+bp*1.2,t.size*(t.bgR??.25));g.fill()}
     const ax=t.align==='right'?w/2:t.align==='left'?-w/2:0;g.textAlign=t.align;
     let left=A.chars;
@@ -1083,7 +1111,7 @@ function draw(){
       if(!s)return;const y=-h/2+lh*(i+.5);
       if(t.shadow>0)txtShadow(t,t.color);
       if(t.stroke>0){g.lineJoin='round';g.lineWidth=t.size*.12*t.stroke;g.strokeStyle=t.strokeColor;g.strokeText(s,ax,y);g.shadowColor='transparent'}
-      g.fillStyle=t.color;g.fillText(s,ax,y);g.shadowColor='transparent';
+      g.fillStyle=textFill(t,w,h);g.fillText(s,ax,y);g.shadowColor='transparent';
     });
     g.restore();try{g.letterSpacing='0px'}catch(e){}
     if(!exporting&&sel&&sel.k==='t'&&sel.id===t.id){g.setLineDash([10,7]);g.strokeStyle='#7c5cff';g.lineWidth=3;g.strokeRect(t._box.x,t._box.y,t._box.w,t._box.h);g.setLineDash([])}
@@ -1183,6 +1211,7 @@ function maskPath(t,x,y,w,h){
   else if(t==='rect')g.rect(x-w/2,y-h/2,w,h);
   else if(t==='round'){const r=Math.min(w,h)*.22,L=x-w/2,T=y-h/2;g.moveTo(L+r,T);g.arcTo(L+w,T,L+w,T+h,r);g.arcTo(L+w,T+h,L,T+h,r);g.arcTo(L,T+h,L,T,r);g.arcTo(L,T,L+w,T,r);g.closePath()}
   else if(t==='heart'){const L=x-w/2,T=y-h/2;g.moveTo(x,T+h*.3);g.bezierCurveTo(x,T,L,T,L,T+h*.32);g.bezierCurveTo(L,T+h*.62,x,T+h*.78,x,T+h);g.bezierCurveTo(x,T+h*.78,L+w,T+h*.62,L+w,T+h*.32);g.bezierCurveTo(L+w,T,x,T,x,T+h*.3);g.closePath()}
+  else if(t==='line'){const B=1e5;g.rect(-B,-B,2*B,B+y)} // keeps everything above the line; "invert" keeps what is below
   else if(t==='star'){g.moveTo(x,y-h/2);for(let i=1;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?.4:1;g.lineTo(x+Math.cos(a)*w/2*rr,y+Math.sin(a)*h/2*rr)}g.closePath()}
 }
 const keyC=new Map();
@@ -1231,7 +1260,7 @@ const KARA=[['none','بدون'],['color','تلوين'],['pop','تكبير'],['bo
 function wordTimes(t){const key=t.text+'|'+t.dur;if(t._wtk===key)return t._wt;const ws=String(t.text).split(/\s+/).filter(Boolean),tot=ws.reduce((a,w)=>a+w.length+1,0)||1,span=t.dur*.92;let acc=0;
   t._wt=ws.map(w=>{const s0=acc/tot*span;acc+=w.length+1;return[s0,acc/tot*span]});t._wtk=key;return t._wt}
 const hexA=(h,a)=>{const [r1,g1,b1]=hex2rgb(h);return `rgba(${r1},${g1},${b1},${a})`};
-function txtShadow(t,col){g.shadowColor=t.glow?col:hexA(t.shColor||'#000000',.75);g.shadowBlur=t.size*.5*t.shadow;g.shadowOffsetX=t.glow?0:t.size*.1*(t.shX??0);g.shadowOffsetY=t.glow?0:t.size*.1*(t.shY??.6)}
+function txtShadow(t,col){g.shadowColor=t.glow?col:hexA(t.shColor||'#000000',(t.shOp??.75)*Math.min(1,t.shadow*1.6));g.shadowBlur=t.size*.5*(t.shBlur??t.shadow);g.shadowOffsetX=t.glow?0:t.size*.1*(t.shX??0);g.shadowOffsetY=t.glow?0:t.size*.1*(t.shY??.6)}
 function drawKara(t,lines,lh,h,w){ // word-by-word: the word being spoken is highlighted; timing is spread over the line by word length
   const lt=time-t.start,wt=wordTimes(t),hl=t.hl||'#ffd36e',sty=t.kara,sp=g.measureText(' ').width;let wi=0;
   lines.forEach((l,li)=>{const ws=l.split(/\s+/).filter(Boolean),wd=ws.map(x=>g.measureText(x).width),tw=wd.reduce((a,b)=>a+b,0)+sp*Math.max(0,ws.length-1),y=-h/2+lh*(li+.5);
@@ -1247,6 +1276,8 @@ function drawKara(t,lines,lh,h,w){ // word-by-word: the word being spoken is hig
         g.fillStyle=col;g.fillText(word,xr,y);g.restore()}
       xr-=ww+sp})});
 }
+function textFill(t,w,h){if(!t.grad||!t.grad.on)return t.color;const G=t.grad,gr=G.dir==='h'?g.createLinearGradient(w/2,0,-w/2,0):g.createLinearGradient(0,-h/2,0,h/2);
+  gr.addColorStop(0,t.color);gr.addColorStop(1,G.c2||'#ff5c8a');return gr}
 function roundRect(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 function loop(now){
   if(exporting&&exporting.fast){requestAnimationFrame(loop);return}
@@ -1590,17 +1621,23 @@ function renderProps(){
     const rng=(id,lab,min,max,step,v,show)=>`<div class="field"><label for="${id}">${lab} · <span id="${id}V">${show}</span></label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`;
     const tr2=(k,lab,min,max,step,f,def)=>{const v=s[k]??def??0,show=f==='%'?Math.round(v*100)+'%':f==='px'?v+'px':f==='x'?(+v).toFixed(2)+'×':(+v).toFixed(1);return `<div class="field"><label for="tk_${k}">${lab} · <span id="tk_${k}V">${show}</span></label><input type="range" id="tk_${k}" data-tk="${k}" data-tf="${f}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`};
     const body={
-      font:`<div class="fgrid">${allFonts().map(([f,n,c])=>`<button data-font="${f}" class="${f===s.font?'on':''}" style="font-family:'${f}',Cairo"><span>أبجد</span><small>${esc(n)}${c?' · خطك':''}</small></button>`).join('')}
+      font:`<input id="fQ" class="fq" type="search" placeholder="ابحث عن خط" value="${esc(fontQ)}"><div class="chips fgroups">${FGROUPS.map(([k,n])=>`<button data-fg="${k}" class="${fontGroup===k?'on':''}">${n}</button>`).join('')}</div>
+        <div class="fgrid">${(()=>{const rc=recentFonts();let L=allFonts();if(fontGroup==='recent')L=rc.map(f=>L.find(x=>x[0]===f)).filter(Boolean);else if(fontGroup!=='all')L=L.filter(x=>x[3]===fontGroup);
+          if(fontQ)L=L.filter(x=>(x[0]+' '+x[1]).toLowerCase().includes(fontQ.toLowerCase()));const sample=t=>t==='e'?'Abc':'أبجد';
+          return L.map(([f,n,c,g])=>{previewFont(f,sample(g)+n);return `<button data-font="${esc(f)}" class="${f===s.font?'on':''}" style="font-family:'${f}',Cairo"><span>${sample(g)}</span><small>${esc(n)}${c?' · خطك':''}</small></button>`}).join('')||'<p class="hint">ما فيه خطوط هنا</p>'})()}
         <label class="fup" for="fontFile"><b>＋</b>خط من جهازك<small>TTF · OTF · WOFF</small></label></div>
         ${rng('pSize','الحجم',16,Math.round(cv.width*.25),1,s.size,s.size)}
         <div class="field"><span class="lab">السماكة</span>${chips('weight',[[400,'عادي'],[700,'عريض'],[800,'أعرض']],+s.weight)}</div>`,
       tpl:`<div class="presets tpls">${PRESETS.map(([n,p],i)=>`<button data-preset="${i}"><span style="${presetCss(p)}">${n}</span></button>`).join('')}</div>`,
       shape:`
         ${rng('pOp','الشفافية',.1,1,.05,s.opacity,Math.round(s.opacity*100)+'%')}`,
-      color:`<div class="field"><span class="lab">لون النص</span><div class="sw">${sw('color',s.color)}<input type="color" id="pColor" value="${s.color}" aria-label="لون مخصص"></div></div>`,
+      color:`<div class="field"><span class="lab">لون النص</span><div class="sw">${sw('color',s.color)}<input type="color" id="pColor" value="${s.color}" aria-label="لون مخصص"></div></div>
+        <div class="field"><label class="ckl"><input type="checkbox" id="pGrad" ${s.grad&&s.grad.on?'checked':''}> تدرّج لوني</label>
+        ${s.grad&&s.grad.on?`<span class="lab">اللون الثاني</span><div class="sw">${['#ff5c8a','#ffd400','#5ac8fa','#7c5cff','#1ecf8f','#ff8a00','#ffffff','#000000'].map(c=>`<button class="swc" data-g2="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" id="pG2" value="${s.grad.c2||'#ff5c8a'}"></div>
+          <div class="chips" style="margin-top:8px"><button data-gdir="v" class="${s.grad.dir!=='h'?'on':''}">من فوق لتحت</button><button data-gdir="h" class="${s.grad.dir==='h'?'on':''}">من اليمين لليسار</button></div>`:''}</div>`,
       stroke:`${tr2('stroke','السماكة',0,1.5,.05,'%')}<div class="field"><span class="lab">لون الحد</span><div class="sw">${sw('scolor',s.strokeColor)}<input type="color" id="pSColor" value="${s.strokeColor}" aria-label="لون مخصص"></div></div>`,
       shadow:`${tr2('shadow','القوة',0,1,.05,'%')}<div class="field"><span class="lab">لون الظل</span><div class="sw">${sw('shc',s.shColor||'#000000')}</div></div>
-        ${tr2('shX','أفقي',-3,3,.1,'n',0)}${tr2('shY','رأسي',-3,3,.1,'n',.6)}
+        ${tr2('shOp','الشفافية',0,1,.05,'%',.75)}${tr2('shBlur','النعومة',0,1.5,.05,'%',s.shadow)}${tr2('shX','أفقي',-3,3,.1,'n',0)}${tr2('shY','رأسي',-3,3,.1,'n',.6)}
         <div class="field"><label class="ckl"><input type="checkbox" id="pGlow" ${s.glow?'checked':''}> توهّج بلون النص (نيون)</label></div>`,
       bg:`<div class="field"><label class="ckl"><input type="checkbox" id="pBg" ${s.bg?'checked':''}> خلفية خلف النص</label></div>
         <div class="field"><span class="lab">لون الخلفية</span><div class="sw">${sw('bgc',s.bgHex||'#000000')}<input type="color" id="pBgColor" value="${s.bgHex||'#000000'}" aria-label="لون مخصص"></div></div>
@@ -1609,6 +1646,7 @@ function renderProps(){
       spacing:`${tr2('ls','بين الحروف',-5,30,.5,'px',0)}${tr2('lh','بين الأسطر',.8,2.5,.05,'x',1.3)}`,
       anim:`<div class="field"><span class="lab">حركة الدخول</span>${chips('ain',ANIM_IN,s.ain)}</div>
         <div class="field"><span class="lab">حركة الخروج</span>${chips('aout',ANIM_OUT,s.aout)}</div>
+        <div class="field"><span class="lab">حركة مستمرة (طول ما النص ظاهر)</span>${chips('aloop',ANIM_LOOP,s.aloop||'none')}</div>
         <div class="field"><span class="lab">كلمة بكلمة</span>${chips('kara',KARA,s.kara||'none')}</div>
         ${s.kara&&s.kara!=='none'?`<div class="field"><span class="lab">لون الكلمة الحالية</span><div class="sw">${sw('hl',s.hl||'#ffd36e')}</div></div>`:''}
         <div class="field"><label for="pDur">مدة ظهور النص (ثانية)</label><input type="number" id="pDur" min="0.2" step="0.1" value="${s.dur.toFixed(1)}"></div>
@@ -1627,7 +1665,12 @@ function renderProps(){
       refresh();toast(`تم التطبيق على ${n.length} نص`)};
     $('#pText').addEventListener('input',e=>{s.text=e.target.value;renderTimeline()});
     el.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{el._tab=b.dataset.tab;renderProps()});
-    el.querySelectorAll('[data-font]').forEach(b=>b.onclick=()=>{set('font',b.dataset.font);document.fonts&&document.fonts.load(`700 40px "${s.font}"`)});
+    el.querySelectorAll('[data-font]').forEach(b=>b.onclick=()=>{const f=b.dataset.font;noteFont(f);set('font',f);ensureFont(f).then(()=>{refresh()});document.fonts&&document.fonts.load(`700 40px "${s.font}"`)});
+    if($('#pGrad'))$('#pGrad').onchange=e=>{commit();s.grad={...(s.grad||{c2:'#ff5c8a',dir:'v'}),on:e.target.checked};renderProps()};
+    el.querySelectorAll('[data-g2]').forEach(b=>b.onclick=()=>{commit();s.grad.c2=b.dataset.g2;renderProps()});if($('#pG2'))$('#pG2').oninput=e=>{s.grad.c2=e.target.value;draw()};
+    el.querySelectorAll('[data-gdir]').forEach(b=>b.onclick=()=>{commit();s.grad.dir=b.dataset.gdir;renderProps()});
+    el.querySelectorAll('[data-fg]').forEach(b=>b.onclick=()=>{fontGroup=b.dataset.fg;renderProps()});
+    if($('#fQ'))$('#fQ').oninput=e=>{fontQ=e.target.value;const pos=e.target.selectionStart;renderProps();const q=$('#fQ');if(q){q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}}};
     el.querySelectorAll('[data-weight]').forEach(b=>b.onclick=()=>set('weight',+b.dataset.weight));
     el.querySelectorAll('[data-align]').forEach(b=>b.onclick=()=>set('align',b.dataset.align));
     el.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>set('color',b.dataset.color));
@@ -1635,6 +1678,7 @@ function renderProps(){
     el.querySelectorAll('[data-ain]').forEach(b=>b.onclick=()=>{set('ain',b.dataset.ain);previewAnim(s)});
     el.querySelectorAll('[data-kara]').forEach(b=>b.onclick=()=>{set('kara',b.dataset.kara);previewAnim(s)});
     el.querySelectorAll('[data-hl]').forEach(b=>b.onclick=()=>set('hl',b.dataset.hl));
+    el.querySelectorAll('[data-aloop]').forEach(b=>b.onclick=()=>{set('aloop',b.dataset.aloop);previewAnim(s)});
     el.querySelectorAll('[data-aout]').forEach(b=>b.onclick=()=>{set('aout',b.dataset.aout);previewAnim(s,true)});
     el.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{commit();const p=PRESETS[+b.dataset.preset][1];Object.assign(s,TBASE,p);if(!p.ain)s.ain=s.ain||'fade';renderProps();if(p.ain){pause();seek(s.start);play();const st=s.start,chk=()=>{if(!playing)return;if(time>=st+1.3){pause()}else requestAnimationFrame(chk)};requestAnimationFrame(chk)}});
     const bindR=(id,k,f)=>{const r=$('#'+id);if(!r)return;r.addEventListener('pointerdown',once);r.addEventListener('input',e=>{once();s[k]=+e.target.value;$('#'+id+'V').textContent=f(s[k])})};
@@ -1687,7 +1731,7 @@ function renderProps(){
     <div class="field"><label for="ckSim">قوة الإزالة · <span id="ckSimV">${Math.round(gv('chroma.sim',.35)*100)}%</span></label><input type="range" id="ckSim" min="0.05" max="1" step="0.01" value="${gv('chroma.sim',.35)}"></div>
     <div class="field"><label for="ckSm">نعومة الحواف · <span id="ckSmV">${Math.round(gv('chroma.smooth',.15)*100)}%</span></label><input type="range" id="ckSm" min="0.01" max="0.6" step="0.01" value="${gv('chroma.smooth',.15)}"></div>`:''}
     ${sel.k==='o'?`<h4 class="sec">دمج الطبقة</h4><div class="chips">${BLENDS.map(([k,n])=>`<button data-blend="${k}" class="${(s.blend||'normal')===k?'on':''}">${n}</button>`).join('')}</div>`:''}
-    <h4 class="sec">القناع (Mask)</h4><div class="chips">${[['none','بدون'],['circle','دائرة'],['rect','مستطيل'],['round','مدوّر'],['heart','قلب'],['star','نجمة']].map(([k,n])=>`<button data-mask="${k}" class="${((s.mask||{}).type||'none')===k?'on':''}">${n}</button>`).join('')}</div>
+    <h4 class="sec">القناع (Mask)</h4><div class="chips">${[['none','بدون'],['circle','دائرة'],['rect','مستطيل'],['round','مدوّر'],['heart','قلب'],['star','نجمة'],['line','خط مستقيم']].map(([k,n])=>`<button data-mask="${k}" class="${((s.mask||{}).type||'none')===k?'on':''}">${n}</button>`).join('')}</div>
     ${s.mask&&s.mask.type&&s.mask.type!=='none'?`<div style="margin-top:10px">${[['mkW','w','العرض',.05,1.5],['mkH','h','الارتفاع',.05,1.5],['mkX','x','أفقي',0,1],['mkY','y','رأسي',0,1]].map(([id,k,n,mn,mx])=>`<div class="field"><label for="${id}">${n} · <span id="${id}V">${Math.round(gv('mask.'+k,k==='w'||k==='h'?.6:.5)*100)}%</span></label><input type="range" id="${id}" data-mk="${k}" min="${mn}" max="${mx}" step="0.01" value="${gv('mask.'+k,k==='w'||k==='h'?.6:.5)}"></div>`).join('')}<label class="ckl"><input type="checkbox" id="mkInv" ${s.mask.inv?'checked':''}> اعكس القناع (اخفي اللي داخل الشكل)</label></div>`:''}
     <h4 class="sec">فلتر</h4><div class="flgrid">${FILTERS.map(([k,n,f])=>`<button data-flt="${k}" class="${(s.filter||'none')===k?'on':''}"><span style="background-image:url('${m.thumb||''}');filter:${f||'none'}"></span>${n}</button>`).join('')}</div>
     ${[['aB','b','السطوع',.3,1.8],['aC','c','التباين',.3,1.8],['aS','s','التشبع',0,2.5]].map(([id,k,n,mn,mx])=>`<div class="field"><label for="${id}">${n} · <span id="${id}V">${Math.round(gv('adj.'+k,1)*100)}%</span></label><input type="range" id="${id}" data-adj="${k}" min="${mn}" max="${mx}" step="0.01" value="${gv('adj.'+k,1)}"></div>`).join('')}
@@ -1720,8 +1764,8 @@ function renderProps(){
   el.querySelectorAll('[data-fx]').forEach(b=>b.onclick=()=>{commit();s.fx=b.dataset.fx;renderProps()});
   el.querySelectorAll('[data-blend]').forEach(b=>b.onclick=()=>{commit();s.blend=b.dataset.blend;renderProps()});
   el.querySelectorAll('[data-atab]').forEach(b=>b.onclick=()=>{el._atab=b.dataset.atab;renderProps()});
-  el.querySelectorAll('[data-anim]').forEach(b=>b.onclick=()=>{commit();const at=el._atab||'in',key='c'+at,v=b.dataset.anim;if(v==='none')delete s[key];else s[key]={...(s[key]||{d:.5}),t:v};renderProps();if(v!=='none')previewAnim(s,at)});
-  {const r=$('#pAnD');if(r){r.addEventListener('pointerdown',()=>commit());r.oninput=()=>{const at=el._atab||'in',o=s['c'+at];if(!o)return;if(at==='mix'){o.s=+r.value;$('#pAnDV').textContent=o.s+'x'}else{o.d=+r.value;$('#pAnDV').textContent=o.d.toFixed(1)+' ث'}};r.onchange=()=>previewAnim(s,el._atab||'in')}}
+  el.querySelectorAll('[data-anim]').forEach(b=>b.onclick=()=>{commit();const at=el._atab||'in',key='c'+at,v=b.dataset.anim;if(v==='none')delete s[key];else s[key]={...(s[key]||{d:.5}),t:v};renderProps();if(v!=='none')previewClipAnim(s,at)});
+  {const r=$('#pAnD');if(r){r.addEventListener('pointerdown',()=>commit());r.oninput=()=>{const at=el._atab||'in',o=s['c'+at];if(!o)return;if(at==='mix'){o.s=+r.value;$('#pAnDV').textContent=o.s+'x'}else{o.d=+r.value;$('#pAnDV').textContent=o.d.toFixed(1)+' ث'}};r.onchange=()=>previewClipAnim(s,el._atab||'in')}}
   const fi=$('#pFxI');if(fi){fi.addEventListener('pointerdown',once);fi.addEventListener('input',e=>{once();setProp(s,sel.k,'fxI',+e.target.value);$('#pFxIV').textContent=Math.round(e.target.value*100)+'%'})}
   el.querySelectorAll('[data-flip]').forEach(b=>b.onclick=()=>{commit();s[b.dataset.flip]=!s[b.dataset.flip];renderProps()});
   el.querySelectorAll('[data-cr]').forEach(b=>b.onclick=()=>{commit();const k=b.dataset.cr;s.cropR=k;if(k==='free'){delete s.crop}else{
@@ -1813,7 +1857,7 @@ function showParts(parts){const day=new Date().toISOString().slice(0,10),N=parts
   document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await save1(+b.dataset.sp);toast(`انحفظ الجزء ${+b.dataset.sp+1}`)}catch(e){if(!e||e.code!=='declined')toast('ما قدرنا نحفظ الملف')}b.disabled=false});
   $('#saveAll').onclick=async()=>{const b=$('#saveAll');b.disabled=true;let n=0;for(let i=0;i<N;i++){b.textContent=`جاري الحفظ ${i+1}/${N}…`;try{await save1(i);n++}catch(e){if(e&&e.code==='declined')break}}b.disabled=false;b.textContent='حفظ الكل';toast(`انحفظ ${n} من ${N}`)};
 }
-function previewAnim(c,at){ // play just the part of the clip where the chosen animation happens
+function previewClipAnim(c,at){ // play just the part of the clip where the chosen animation happens
   const k=sel&&sel.k,st=itemStart(k,c),d=itemDur(k,c),o=c['c'+at]||{},dd=Math.min(o.d||.5,d/2);
   const a=at==='out'?Math.max(st,st+d-dd-.4):st,b=at==='out'?st+d-.02:at==='mix'?Math.min(st+d,st+3):st+dd+.5;
   pause();seek(a);setTimeout(()=>{play();const chk=()=>{if(!playing)return;if(time>=b){pause();seek(at==='out'?b:a+Math.min(dd,.01))}else requestAnimationFrame(chk)};requestAnimationFrame(chk)},120)}
@@ -1822,24 +1866,26 @@ const QUAL={'720':1,'1080':1.5,'4k':3};
 const canFast=()=>'VideoEncoder' in window&&'AudioEncoder' in window&&'VideoFrame' in window&&'AudioData' in window;
 function setPX(k){PX=k;const [w,h]=RATIOS[P.ratio];cv.width=Math.round(w*k/2)*2;cv.height=Math.round(h*k/2)*2}
 function expCleanup(){setPX(1);fitCanvas()}
-function startExport(){
+function startExport(){loadUsedFonts();
   if(!P.main.length&&!P.texts.length&&!P.overlays.length)return toast('أضف مقطع أول قبل التصدير');
   const T=total(),fast=canFast();
   const view=()=>{const [bw,bh]=RATIOS[P.ratio],k=QUAL[expOpt.q],w=Math.round(bw*k/2)*2,h=Math.round(bh*k/2)*2;
     showOv(`<h2>تصدير الفيديو</h2><p>${fmt(T,false)} · ${P.ratio}</p>
     <div class="field" style="text-align:right"><span class="lab">الجودة</span><div class="chips">${[['720','720p'],['1080','1080p · أفضل'],['4k','4K · أبطأ']].map(([q,n])=>`<button data-q="${q}" class="${expOpt.q===q?'on':''}">${n}</button>`).join('')}</div></div>
     <div class="field" style="text-align:right"><span class="lab">الفريمات في الثانية</span><div class="chips">${[24,30,60].map(f=>`<button data-fps="${f}" class="${expOpt.fps===f?'on':''}">${f}</button>`).join('')}</div></div>
+    <div class="field" style="text-align:right"><span class="lab">نقاوة الصورة (Bitrate)</span><div class="chips">${[[.6,'خفيف · ملف أصغر'],[1,'عادي'],[1.7,'عالي'],[2.6,'أعلى · ملف أكبر']].map(([v,n])=>`<button data-br="${v}" class="${(expOpt.br||1)===v?'on':''}">${n}</button>`).join('')}</div></div>
     <div class="field" style="text-align:right"><span class="lab">تقسيم حسب الحجم</span><div class="chips">${[[0,'بدون'],[16,'16 ميجا'],[30,'30 ميجا'],[50,'50 ميجا'],[100,'100 ميجا']].map(([v,n])=>`<button data-split="${v}" class="${(expOpt.split||0)===v?'on':''}">${n}</button>`).join('')}<input id="splitMB" type="number" min="1" max="4000" inputmode="numeric" placeholder="حجم ثاني" value="${[0,16,30,50,100].includes(expOpt.split||0)?'':expOpt.split}" style="width:96px"></div>
     ${expOpt.split?`<p class="hint">ينقسم الفيديو لأجزاء، كل جزء أقل من ${expOpt.split} ميجا${fast?'':'. متصفحك ما يدعم التصدير السريع، فالتقسيم ما يشتغل هنا'}</p>`:''}</div>
     <p class="hint">${w}×${h} · ${fast?'تصدير سريع: غالباً أسرع من مدة الفيديو بكثير':'متصفحك ما يدعم التصدير السريع، فبياخذ نفس مدة الفيديو تقريباً'}</p>
     <div class="row"><button class="primary" id="expGo">صدّر</button><button id="expX">إلغاء</button></div>`);
     document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{expOpt.q=b.dataset.q;view()});
     document.querySelectorAll('[data-fps]').forEach(b=>b.onclick=()=>{expOpt.fps=+b.dataset.fps;view()});
+    document.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{expOpt.br=+b.dataset.br;view()});
     document.querySelectorAll('[data-split]').forEach(b=>b.onclick=()=>{expOpt.split=+b.dataset.split;view()});
     $('#splitMB').onchange=e=>{const v=Math.round(+e.target.value);expOpt.split=v>0?Math.min(4000,v):0;view()};
     $('#expX').onclick=hideOv;
     $('#expGo').onclick=()=>{try{localStorage.setItem('laqta-exp',JSON.stringify(expOpt))}catch(_){}
-      const run=sw=>startFast(sw).catch(e=>{andExp(e&&e.venc&&!sw?'progress':'fail',0);if(e&&e.venc&&!sw){exporting=null;expCleanup();toast('نعيد المحاولة بطريقة ثانية…');return run(true)}if(e&&e.user){exporting=null;expCleanup();hideOv();return toast('الحجم صغير مرّة على هالجودة. اختر حجم أكبر أو جودة أقل')}
+      const run=sw=>loadUsedFonts().then(()=>startFast(sw)).catch(e=>{andExp(e&&e.venc&&!sw?'progress':'fail',0);if(e&&e.venc&&!sw){exporting=null;expCleanup();toast('نعيد المحاولة بطريقة ثانية…');return run(true)}if(e&&e.user){exporting=null;expCleanup();hideOv();return toast('الحجم صغير مرّة على هالجودة. اختر حجم أكبر أو جودة أقل')}
         if(expOpt.split){exporting=null;expCleanup();const msg=String(e&&(e.message||e)||'')+(e&&e.venc?' (sw)':'');showOv(`<h2>ما قدرنا نقسم الفيديو</h2><p class="hint" style="direction:ltr">${esc(msg)}</p><div class="row"><button class="primary" id="noSplit">صدّر بدون تقسيم</button><button id="cpErr">نسخ الخطأ</button><button id="expX2">إلغاء</button></div>`);
           $('#noSplit').onclick=()=>{expOpt.split=0;run(false)};$('#cpErr').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText('split export: '+msg+' | '+navigator.userAgent);toast('انسخ الخطأ')};$('#expX2').onclick=hideOv;return}
         console.warn('fast export failed, using realtime',e);exporting=null;expCleanup();startRealtime()});
@@ -1894,7 +1940,7 @@ async function startFast(sw){ // frame-by-frame render with WebCodecs: each fram
   await loadMuxer();pause();
   const prevSel=sel;sel=null;const fps=expOpt.fps,T=total(),N=Math.max(1,Math.ceil(T*fps));
   setPX(QUAL[expOpt.q]);const W=cv.width,H=cv.height,px=W*H;
-  const vcfg={codec:'avc1.'+(px>2228224?'640033':px>983040?'640028':'64001f'),width:W,height:H,bitrate:Math.round(px*fps*.1),framerate:fps,...(sw?{hardwareAcceleration:'prefer-software'}:{})};
+  const vcfg={codec:'avc1.'+(px>2228224?'640033':px>983040?'640028':'64001f'),width:W,height:H,bitrate:Math.round(px*fps*.1*(expOpt.br||1)),framerate:fps,...(sw?{hardwareAcceleration:'prefer-software'}:{})};
   for(const cd of [vcfg.codec,'avc1.4d0033','avc1.640034','avc1.42003e']){vcfg.codec=cd;if((await VideoEncoder.isConfigSupported(vcfg)).supported)break;if(cd==='avc1.42003e')throw new Error('no avc')}
   $('#expPct').textContent='تجهيز الصوت…';
   const ab=await renderAudioOffline(T);
@@ -1972,7 +2018,7 @@ async function startRealtime(){
   await new Promise(r=>setTimeout(r,400));
   const mime=pickMime(),stream=cv.captureStream(expOpt.fps);
   if(adest)adest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-  let rec;try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.round(8e6*PX*PX)}:{})}catch(e){sel=prevSel;expCleanup();return toast('تعذّر بدء التصدير')}
+  let rec;try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.round(8e6*PX*PX*(expOpt.br||1))}:{})}catch(e){sel=prevSel;expCleanup();return toast('تعذّر بدء التصدير')}
   const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   exporting={rec,chunks,mime:rec.mimeType||mime,cancelled:false,prevSel};
   showOv(`<h2>جاري التصدير…</h2><p>خلّ الصفحة مفتوحة لين يخلص. التصدير ياخذ نفس مدة الفيديو تقريباً.</p><div class="bar"><i id="expBar"></i></div><p id="expPct" style="font-family:var(--mono)">0%</p><div class="row"><button id="expCancel">إلغاء</button></div>`);
@@ -2035,7 +2081,7 @@ async function openProject(pid){
   await saveProject();showLoading('جاري فتح المشروع…');unloadMedia();
   const rec=await DB.get('projects',pid).catch(()=>null);if(!rec){hideLoading();return toast('ما لقينا المشروع')}
   await loadMediaFor(pid,rec.json);
-  curPid=pid;curName=rec.name;P=JSON.parse(rec.json);P.overlays=P.overlays||[];
+  curPid=pid;curName=rec.name;P=JSON.parse(rec.json);P.overlays=P.overlays||[];loadUsedFonts();
   P.main=P.main.filter(c=>media.has(c.mid));P.audios=P.audios.filter(a=>media.has(a.mid));P.overlays=P.overlays.filter(o=>media.has(o.mid));
   hist=[];fut=[];sel=null;propsMode=null;time=0;lastSaved=projJSON();
   setRatio(P.ratio||'9:16',false);libTab='files';renderLib();refresh();hideLoading();hideHome();
