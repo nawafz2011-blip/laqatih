@@ -1089,14 +1089,14 @@ function draw(){
   const W=cv.width/PX,H=cv.height/PX,mc=activeMain(time),m=mc&&media.get(mc.mid);
   if(m&&m.type==='video'&&srcEl(mc).readyState<2)return; // keep last frame while seeking
   g.setTransform(PX,0,0,PX,0,0);g.fillStyle='#000';g.fillRect(0,0,W,H);
-  if(m){const V=evalP(mc,time-mc._s),mv=viewOf(mc,V),A=withAnim(mc,time-mc._s,dur(mc),V);drawAnimated(mv,srcEl(mc),W/2+(V.x+A.dx)*W,H/2+(V.y+A.dy)*H,A,W,H,true);animFilter='';fxPost(mv,W,H);if(A.flash>.01){g.save();g.globalAlpha=A.flash;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.restore()}}
+  if(m){const V=evalP(mc,time-mc._s),mv=viewOf(mc,V),A=withAnim(mc,time-mc._s,dur(mc),V);{const d=drawAnimated(mv,srcEl(mc),W/2+(V.x+A.dx)*W,H/2+(V.y+A.dy)*H,A,W,H,true);mc._fr=d?{cx:W/2+(V.x+A.dx)*W,cy:H/2+(V.y+A.dy)*H,hw:d.dw/2,hh:d.dh/2,r:A.V.rot}:null}animFilter='';fxPost(mv,W,H);if(A.flash>.01){g.save();g.globalAlpha=A.flash;g.fillStyle='#fff';g.fillRect(0,0,W,H);g.restore()}}
   if(mc)drawTransitions(mc,W,H);
   drawOverlays(W,H);
   for(const t of P.texts){
     t._box=null;if(time<t.start||time>=t.start+t.dur)continue;
-    norm(t);const V=evalP(t,time-t.start);t._op=V.opacity;const lh=t.size*(t.lh||1.3);try{g.letterSpacing=(t.ls||0)+'px'}catch(e){}g.font=`${t.weight} ${t.size}px "${t.font}", Cairo, sans-serif`;const lines=wrapLines(t,W*.9/Math.max(.05,V.scale)-t.size*.7);g.textBaseline='middle';g.direction='rtl';
+    norm(t);const V=evalP(t,time-t.start);t._op=V.opacity;const lh=t.size*(t.lh||1.3);try{g.letterSpacing=(t.ls||0)+'px'}catch(e){}g.font=`${t.weight} ${t.size}px "${t.font}", Cairo, sans-serif`;const lines=wrapLines(t,(t.boxW?t.boxW*W:W*.9)/Math.max(.05,V.scale)-t.size*.7);g.textBaseline='middle';g.direction='rtl';
     const w=Math.max(...lines.map(l=>g.measureText(l).width)),h=lh*lines.length,cx=V.x*W,cy=V.y*H,pad=t.size*.35,sc=V.scale;
-    t._box={x:cx-(w/2+pad)*sc,y:cy-(h/2+pad*.6)*sc,w:(w+pad*2)*sc,h:(h+pad*1.2)*sc};
+    const bw=t.boxW?Math.max(w,t.boxW*W/Math.max(.05,sc)-t.size*.7):w;t._box={x:cx-(bw/2+pad)*sc,y:cy-(h/2+pad*.6)*sc,w:(bw+pad*2)*sc,h:(h+pad*1.2)*sc};t._fr={cx,cy,hw:(bw/2+pad)*sc,hh:(h/2+pad*.6)*sc,r:V.rot,pad,sc};
     const A=anim(t);
     const LP=t.aloop&&t.aloop!=='none'?t.aloop:null,lt0=time-t.start,wv=lt0*Math.PI*2;let lr=0,ls=1,lx=0,ly=0,la=1;
     if(LP==='pulse')ls=1+.07*Math.abs(Math.sin(wv*.9));else if(LP==='swing')lr=6*Math.sin(wv*.7);else if(LP==='float')ly=t.size*.18*Math.sin(wv*.5);
@@ -1114,9 +1114,8 @@ function draw(){
       g.fillStyle=textFill(t,w,h);g.fillText(s,ax,y);g.shadowColor='transparent';
     });
     g.restore();try{g.letterSpacing='0px'}catch(e){}
-    if(!exporting&&sel&&sel.k==='t'&&sel.id===t.id){g.setLineDash([10,7]);g.strokeStyle='#7c5cff';g.lineWidth=3;g.strokeRect(t._box.x,t._box.y,t._box.w,t._box.h);g.setLineDash([])}
   }
-  const si=getSel();
+  const si=getSel();if(!exporting&&si)drawHandles(si);
   if(!exporting&&si&&sel.k!=='a'&&si.kf&&si.kf.length>1){
     const K=si.kf,isT=sel.k!=='m',pt=v=>isT?[v.x*W,v.y*H]:[W/2+v.x*W,H/2+v.y*H];
     g.save();g.setLineDash([8,8]);g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=3;g.beginPath();
@@ -1229,8 +1228,8 @@ function drawOverlays(W,H){
   for(const o of P.overlays){o._box=null;if(time<o.start||time>=o.start+dur(o))continue;const m=media.get(o.mid);if(!m)continue;
     const el=m.type==='image'?m.el:oPlayer(o).el;if(m.type==='video'&&el.readyState<2)continue;
     const V=evalP(o,time-o.start),A=withAnim(o,time-o.start,dur(o),V);g.save();if(o.blend&&o.blend!=='normal')g.globalCompositeOperation=o.blend;const d=drawAnimated(viewOf(o,V),el,(V.x+A.dx)*W,(V.y+A.dy)*H,A,W,H,false);animFilter='';g.restore();if(!d)continue;
-    o._box={x:(V.x+A.dx)*W-d.dw/2,y:(V.y+A.dy)*H-d.dh/2,w:d.dw,h:d.dh};
-    if(!exporting&&sel&&sel.k==='o'&&sel.id===o.id){g.save();g.setLineDash([10,7]);g.strokeStyle='#7c5cff';g.lineWidth=3;g.strokeRect(o._box.x,o._box.y,o._box.w,o._box.h);g.restore()}
+    o._box={x:(V.x+A.dx)*W-d.dw/2,y:(V.y+A.dy)*H-d.dh/2,w:d.dw,h:d.dh};o._fr={cx:(V.x+A.dx)*W,cy:(V.y+A.dy)*H,hw:d.dw/2,hh:d.dh/2,r:A.V.rot};
+
   }
 }
 const BLENDS=[['normal','عادي'],['screen','تفتيح'],['multiply','تعتيم'],['overlay','تراكب'],['lighten','الأفتح'],['darken','الأغمق'],['color-dodge','توهج'],['difference','فرق'],['soft-light','ضوء ناعم'],['hard-light','ضوء قوي']];
@@ -1307,9 +1306,30 @@ function setRatio(r,doCommit=true){
 }
 function fitCanvas(){const b=$('#box'),W=b.clientWidth-28,H=b.clientHeight-28,k=Math.min(W/cv.width,H/cv.height);cv.style.width=Math.max(40,cv.width*k)+'px';cv.style.height=Math.max(40,cv.height*k)+'px'}
 new ResizeObserver(fitCanvas).observe($('#box'));
+/* box with handles around the selected text, layer or clip on the preview (like VN): corners resize, the side handles of a
+   text change how wide it may run (its lines re-wrap), the button underneath rotates */
+const hpx=()=>cv.width/PX/Math.max(1,cv.getBoundingClientRect().width); // drawing units per screen pixel
+function hPoints(f,isT){const c=Math.cos(f.r*Math.PI/180),s=Math.sin(f.r*Math.PI/180),P2=(x,y)=>[f.cx+x*c-y*s,f.cy+x*s+y*c],k=hpx();
+  return{corners:[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>P2(a*f.hw,b*f.hh)),sides:isT?[P2(-f.hw,0),P2(f.hw,0)]:[],rot:P2(0,f.hh+30*k),P2}}
+function drawHandles(it){const f=it._fr;if(!f||sel.k==='a'||sel.k==='tr')return;const isT=sel.k==='t',k=hpx(),H=hPoints(f,isT);
+  g.save();g.lineWidth=2*k;g.strokeStyle='#fff';g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=4*k;g.beginPath();H.corners.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.stroke();g.shadowBlur=0;
+  g.fillStyle='#fff';for(const [x,y] of H.corners){g.beginPath();g.arc(x,y,8*k,0,7);g.fill()}
+  for(const [x,y] of H.sides){g.save();g.translate(x,y);g.rotate(f.r*Math.PI/180);roundRect(-4*k,-11*k,8*k,22*k,4*k);g.fill();g.restore()}
+  const [rx,ry]=H.rot;g.beginPath();g.arc(rx,ry,12*k,0,7);g.fill();g.strokeStyle='#222';g.lineWidth=2*k;g.beginPath();g.arc(rx,ry,6*k,.6,5.6);g.stroke();
+  g.beginPath();g.moveTo(rx+6*k*Math.cos(5.6),ry+6*k*Math.sin(5.6));g.lineTo(rx+9*k,ry-6*k);g.stroke();g.restore()}
+function handleAt(p){const it=getSel();if(!it||!it._fr||!sel||sel.k==='a'||sel.k==='tr')return null;const isT=sel.k==='t',H=hPoints(it._fr,isT),R=20*hpx(),d=([x,y])=>Math.hypot(p.x-x,p.y-y);
+  if(d(H.rot)<R)return{type:'rot'};for(const c of H.corners)if(d(c)<R)return{type:'scale'};for(let i=0;i<H.sides.length;i++)if(d(H.sides[i])<R)return{type:'width'};return null}
 function cpos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}}
 cv.addEventListener('pointerdown',e=>{
-  if(exporting)return;const p=cpos(e);const hit=[...P.texts].reverse().find(t=>t._box&&p.x>=t._box.x&&p.x<=t._box.x+t._box.w&&p.y>=t._box.y&&p.y<=t._box.y+t._box.h);
+  if(exporting)return;const p=cpos(e);
+  {const hd=handleAt({x:p.x/PX,y:p.y/PX});if(hd){const it=getSel(),kind=sel.k,f=it._fr,v0=evalP(it,lt(kind,it)),d0=Math.max(1,Math.hypot(p.x/PX-f.cx,p.y/PX-f.cy)),a0=Math.atan2(p.y/PX-f.cy,p.x/PX-f.cx);let ch=false;cv.setPointerCapture(e.pointerId);
+    const mv=ev=>{const q=cpos(ev),x=q.x/PX,y=q.y/PX;if(!ch){commit();ch=true}
+      if(hd.type==='scale')setProp(it,kind,'scale',clamp(v0.scale*Math.hypot(x-f.cx,y-f.cy)/d0,.05,8));
+      else if(hd.type==='rot'){const raw=v0.rot+(Math.atan2(y-f.cy,x-f.cx)-a0)*180/Math.PI,st=Math.round(raw/90)*90,sn=Math.abs(raw-st)<6,r=sn?st:Math.round(raw);if(sn&&!hd.sn&&navigator.vibrate)navigator.vibrate(12);hd.sn=sn;setProp(it,kind,'rot',r);rotBadge(r,sn)}
+      else{const c=Math.cos(-f.r*Math.PI/180),s=Math.sin(-f.r*Math.PI/180),lx=Math.abs((x-f.cx)*c-(y-f.cy)*s),W=cv.width/PX,inner=(lx/f.sc-f.pad)*2;it.boxW=clamp((inner+it.size*.7)*f.sc/W,it.size*1.5/W,1.4)}
+      draw()};
+    const up=()=>{cv.removeEventListener('pointermove',mv);cv.removeEventListener('pointerup',up);cv.removeEventListener('pointercancel',up);rotBadge(null);if(ch)refresh()};
+    cv.addEventListener('pointermove',mv);cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);return}}const hit=[...P.texts].reverse().find(t=>t._box&&p.x>=t._box.x&&p.x<=t._box.x+t._box.w&&p.y>=t._box.y&&p.y<=t._box.y+t._box.h);
   let it=hit,kind='t';if(!hit){const ov=[...P.overlays].reverse().find(o=>o._box&&p.x>=o._box.x&&p.x<=o._box.x+o._box.w&&p.y>=o._box.y&&p.y<=o._box.y+o._box.h);
     if(ov){it=ov;kind='o'}else{it=activeMain(time);kind='m';if(!it){sel=null;refresh();return}}}
   sel={k:kind,id:it.id};selKf=null;refresh();
