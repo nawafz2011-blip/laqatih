@@ -481,7 +481,8 @@ const trP=new Map(),hoReady=new Set();
 // Once that player runs in step, the picture and sound come from it, and the shared player is parked on the next clip's
 // first frame, so neither has to seek when the overlap starts (that seek is what froze and flashed the picture).
 function handover(T){const mc=activeMain(T);if(!mc||!isCross(mc))return null;const nx=P.main[P.main.indexOf(mc)+1];if(!nx||T<nx._s-1.5||T>=nx._s)return null;return{pv:mc,nx}}
-function srcEl(c){const m=media.get(c.mid);if(!m||m.type!=='video')return m&&m.el;return hoReady.has(c.id)?tPlayer(c).el:m.el}
+let exportSrc=null;
+function srcEl(c){if(exportSrc&&exportSrc.c===c)return exportSrc.f;const m=media.get(c.mid);if(!m||m.type!=='video')return m&&m.el;return hoReady.has(c.id)?tPlayer(c).el:m.el}
 function tPlayer(c){const m=media.get(c.mid);let p=trP.get(c.id);if(!p||p.src!==m.url){const el=document.createElement('video');el.src=m.url;el.preload='auto';el.playsInline=true;el.setAttribute('playsinline','');p={el,src:m.url};trP.set(c.id,p);hook(p)}return p}
 function total(){let d=layout();for(const t of P.texts)d=Math.max(d,t.start+t.dur);for(const a of P.audios)d=Math.max(d,a.start+dur(a));for(const o of P.overlays||[])d=Math.max(d,o.start+dur(o));return d}
 function list(k){return k==='m'||k==='tr'?P.main:k==='t'?P.texts:k==='o'?P.overlays:P.audios}
@@ -1226,7 +1227,7 @@ function drawAnimated(c,el,cx,cy,A,W,H,isMain){ // draw a clip with its animatio
   const n=13,sp=A.mb*.22*W;let d=null;for(let j=0;j<n;j++){const o=(j%2?1:-1)*Math.ceil(j/2)/Math.ceil((n-1)/2)*sp/2;d=drawMedia(c,el,cx+o,cy,{...A.V,opacity:A.V.opacity/(j+1)},W,H,isMain)||d}return d}
 const pixC=document.createElement('canvas');
 function drawMedia(c,s,cx,cy,V,W,H,isMain){
-  const sw0=s.videoWidth||s.naturalWidth,sh0=s.videoHeight||s.naturalHeight;if(!sw0||!sh0)return null;
+  const sw0=s.videoWidth||s.naturalWidth||s.displayWidth||s.width,sh0=s.videoHeight||s.naturalHeight||s.displayHeight||s.height;if(!sw0||!sh0)return null;
   const cr=c.crop||{},l=cr.l||0,t=cr.t||0,rr=cr.r||0,b=cr.b||0,sx=l*sw0,sy=t*sh0,sw=sw0*(1-l-rr),sh=sh0*(1-t-b);
   const k=((isMain||c.matchMain)&&c.fit==='cover'?Math.max:Math.min)(W/sw,H/sh),dw=sw*k,dh=sh*k,F=fxPre(c),fl=[filterStr(c),F.filter,animFilter].filter(x=>x&&x!=='none').join(' ')||'none';
   if(isMain&&c.fit==='blur'){ // cheap blur: shrink the frame to a tiny canvas, then stretch it back (a full-size blur filter is very slow)
@@ -2024,6 +2025,39 @@ async function renderAudioOffline(T){ // mix every sound offline (volume, fades,
   return oc.startRendering();
 }
 const FAST_RATE=2;
+/* Exact frames for export: the file is opened with a demuxer (mp4box) and its frames decoded in order with the browser's
+   VideoDecoder, so no frame is ever skipped however slow the phone is. Falls back to the player when the file or codec can't be. */
+async function loadMp4Box(){if(window.MP4Box)return;await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js';sc.onload=res;sc.onerror=()=>rej(new Error('mp4box'));document.head.appendChild(sc)})}
+async function frameDecoder(m){
+  if(!('VideoDecoder' in window)||!m.file||m.file.size>700e6||!/mp4|quicktime|m4v|3gp/i.test(m.file.type||m.name||''))return null;
+  try{await loadMp4Box()}catch(e){return null}
+  const buf=await m.file.arrayBuffer();buf.fileStart=0;const mf=MP4Box.createFile(),samples=[];let info=null;
+  await new Promise(res=>{mf.onReady=i=>{info=i;const tr=i.videoTracks[0];if(!tr)return res();mf.setExtractionOptions(tr.id,null,{nbSamples:Infinity});mf.start()};
+    mf.onSamples=(id,u,ss)=>{for(const x of ss)samples.push(x)};mf.onError=()=>res();mf.appendBuffer(buf);mf.flush();setTimeout(res,50)});
+  const tr=info&&info.videoTracks[0];if(!tr||!samples.length)return null;
+  let desc=null;const trak=mf.getTrackById(tr.id);for(const e of trak.mdia.minf.stbl.stsd.entries){const box=e.avcC||e.hvcC||e.vpcC||e.av1C;if(box){const DS=MP4Box.DataStream||window.DataStream,ds=new DS(undefined,0,DS.BIG_ENDIAN);box.write(ds);desc=new Uint8Array(ds.buffer,8);break}}
+  const cfg={codec:tr.codec.startsWith('vp08')?'vp8':tr.codec,codedWidth:tr.video.width,codedHeight:tr.video.height,...(desc?{description:desc}:{})};
+  try{if(!(await VideoDecoder.isConfigSupported(cfg)).supported)return null}catch(e){return null}
+  const mx=tr.matrix||[65536,0,0,0,65536,0],rot=((Math.round(Math.atan2(mx[1],mx[0])*180/Math.PI)%360)+360)%360,ts=tr.timescale;
+  const S=samples.map(x=>({key:x.is_sync,t:x.cts/ts*1e6,d:x.duration/ts*1e6,data:x.data}));const keys=S.map((x,i)=>x.key?i:-1).filter(i=>i>=0);
+  let q=[],cur=null,si=0,err=null,wake=null,dec=null,rc=null;
+  const open=()=>{if(dec)try{dec.close()}catch(e){}dec=new VideoDecoder({output:f=>{q.push(f);q.sort((a,b)=>a.timestamp-b.timestamp);if(wake){wake();wake=null}},error:e=>{err=e;if(wake){wake();wake=null}}});dec.configure(cfg)};
+  const feed=n=>{for(let k=0;k<n&&si<S.length;k++,si++){const x=S[si];dec.decode(new EncodedVideoChunk({type:x.key?'key':'delta',timestamp:x.t,duration:x.d,data:x.data}))}};
+  const seekTo=T=>{let k=keys[0]||0;for(const i of keys)if(S[i].t<=T)k=i;else break;q.forEach(f=>f.close());q=[];if(cur){cur.close();cur=null}open();si=k};
+  const out=f=>{if(!rot)return f;if(!rc)rc=document.createElement('canvas');const w=f.displayWidth,h=f.displayHeight,sw=rot%180?h:w,sh=rot%180?w:h;if(rc.width!==sw||rc.height!==sh){rc.width=sw;rc.height=sh}
+    const x=rc.getContext('2d');x.save();x.translate(sw/2,sh/2);x.rotate(rot*Math.PI/180);x.drawImage(f,-w/2,-h/2);x.restore();return rc};
+  open();
+  return{async at(sec){const T=sec*1e6+1000;if(err)throw err;
+      if(cur&&cur.timestamp>T+1)seekTo(T);else if(!cur&&!q.length&&si===0&&S[0].t<T)seekTo(T);
+      else{const nk=keys.filter(i=>i>si&&S[i].t<=T).pop();if(nk!=null&&S[nk].t>(cur?cur.timestamp:0)+3e6)seekTo(T)}
+      for(let guard=0;guard<100000;guard++){if(err)throw err;
+        while(q.length&&q[0].timestamp<=T){if(cur)cur.close();cur=q.shift()}
+        if(cur&&q.length)return out(cur);
+        if(si>=S.length){if(dec.decodeQueueSize===0&&!q.length){try{await dec.flush()}catch(e){}while(q.length&&q[0].timestamp<=T){if(cur)cur.close();cur=q.shift()}return cur?out(cur):null}}
+        else if(dec.decodeQueueSize<6)feed(4);
+        await new Promise(r=>{wake=r;setTimeout(()=>{wake=null;r()},30)})}
+      return cur?out(cur):null},
+    close(){try{dec.close()}catch(e){}q.forEach(f=>f.close());q=[];if(cur)cur.close();cur=null}}}
 // In the Android app the export keeps going in the background: the app runs a foreground service with a progress
 // notification, and while the app is in the background the export avoids anything tied to the screen (frame callbacks).
 let bgMode=false;window.laqtaBg=b=>{bgMode=!!b};
@@ -2068,7 +2102,7 @@ async function startFast(sw){ // frame-by-frame render with WebCodecs: each fram
     if(SPL){if(c.type==='key'&&splitReq!==null&&c.timestamp>=splitReq){lagS=Math.max(.1,(c.timestamp-splitReq)/1e6*1.3+.1);splitReq=null;closePart(c.timestamp)}vCh.push([c,m]);partBytes+=c.byteLength;frameB=frameB*.9+c.byteLength*.1}
     else mux.addVideoChunk(c,m)};
   const ve=new VideoEncoder({output:onV,error:e=>encErr=e});ve.configure(vcfg);
-  exporting={fast:true};const t0=performance.now();
+  exporting={fast:true};const t0=performance.now(),decs=new Map();
   try{
     let i=0,fr=FAST_RATE,noFast=false,skipAt=-1;
     const emit=()=>{time=i/fps;draw();const ts=Math.round(i*1e6/fps);let key=i%(fps*2)===0;
@@ -2079,7 +2113,12 @@ async function startFast(sw){ // frame-by-frame render with WebCodecs: each fram
     const ovVideoAt=t=>P.overlays.some(o=>{const m=media.get(o.mid);return m&&m.type==='video'&&t>=o.start&&t<o.start+dur(o)});
     while(i<N&&!cancelled&&!encErr){
       time=i/fps;const mc=activeMain(time),m=mc&&media.get(mc.mid);
-      if(m&&m.type==='video'&&m.el.requestVideoFrameCallback&&!bgMode&&!noFast&&!ovVideoAt(time)&&!prevCross(time)){
+      let FD=null;if(m&&m.type==='video'&&!ovVideoAt(time)&&!prevCross(time)){if(!decs.has(m.id))decs.set(m.id,await frameDecoder(m).catch(()=>null));FD=decs.get(m.id)}
+      if(FD){ // exact frames from the decoder
+        const nxc=P.main[P.main.indexOf(mc)+1],segEnd=Math.min(N/fps,mc._s+dur(mc),isCross(mc)&&nxc?nxc._s:1e9);
+        const st0=i;while(i<N&&!cancelled&&!encErr){time=i/fps;if(time>=segEnd&&i>st0)break;let f=null;try{f=await FD.at(mtime(mc,time-mc._s))}catch(e){decs.set(m.id,null);break}
+          exportSrc=f?{c:mc,f}:null;emit();exportSrc=null;if(ve.encodeQueueSize>12)await drain();if(i%30===0)await yieldNow()}
+      }else if(m&&m.type==='video'&&m.el.requestVideoFrameCallback&&!bgMode&&!noFast&&!ovVideoAt(time)&&!prevCross(time)){
         // Play the clip faster than real time and take each decoded frame as it arrives; seeking frame by frame is far slower.
         const el=m.el,sp=mc.speed||1,nxc=P.main[P.main.indexOf(mc)+1],segEnd=Math.min(N/fps,mc._s+dur(mc),isCross(mc)&&nxc?nxc._s:1e9),from=mtime(mc,time-mc._s),startI=i;
         el.muted=true;el.currentTime=from+.004;await new Promise(r=>{if(!el.seeking&&Math.abs(el.currentTime-from)<.02&&el.readyState>=2)return r();const d=()=>{el.removeEventListener('seeked',d);r()};el.addEventListener('seeked',d);setTimeout(d,3000)});
@@ -2108,7 +2147,7 @@ async function startFast(sw){ // frame-by-frame render with WebCodecs: each fram
       }else{await seekFrame(fps);emit()}
       await drain();await yieldNow();
     }
-  }finally{exporting=null;sel=prevSel}
+  }finally{exporting=null;sel=prevSel;exportSrc=null;for(const d of decs.values())if(d)d.close()}
   if(cancelled){try{ve.close()}catch(_){}andExp('cancel');expCleanup();hideOv();time=0;refresh();return toast('تم إلغاء التصدير')}
   if(encErr)throw Object.assign(new Error('video: '+(encErr.message||encErr)),{venc:true});
   $('#expPct').textContent='اللمسات الأخيرة…';try{await ve.flush()}catch(e){throw Object.assign(new Error('video flush: '+(encErr&&encErr.message||e.message||e)),{venc:true})}
@@ -2281,8 +2320,10 @@ function updateBanner(){
   else body=`<small>${esc(upd.notes||'مزايا وتحسينات جديدة')}</small><div class="row"><button class="primary" data-updgo>تنزيل التحديث</button><button data-updlater>لاحقاً</button></div>`;
   box.innerHTML=`<div class="upd"><b>فيه تحديث جديد · 1.0.${upd.n}</b>${body}</div>`;
 }
-document.addEventListener('click',e=>{
-  if(e.target.closest('[data-updgo]')){updState='progress';updP=0;updateBanner();try{LaqtaAndroid.downloadUpdate(upd.url)}catch(_){updState='fail';updateBanner()}}
+document.addEventListener('click',async e=>{
+  if(e.target.closest('[data-updgo]')){ // a backup of every project goes to Download/Laqta before each update, just in case
+    if((await DB.all('projects').catch(()=>[])).length)await saveBackup().catch(()=>{});
+    updState='progress';updP=0;updateBanner();try{LaqtaAndroid.downloadUpdate(upd.url)}catch(_){updState='fail';updateBanner()}}
   else if(e.target.closest('[data-updlater]')){upd=null;updateBanner()}
 });
 function showHome(){pause();saveProject();homeTab='home';menuFor=null;renderHome();$('#home').hidden=false}
