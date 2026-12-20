@@ -254,6 +254,7 @@ h4.sec{font-size:12.5px;margin:18px 0 8px}
 .clip .lbl{position:relative;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .clip.v{background-color:#333;background-size:auto 100%;background-repeat:repeat-x}
 .clip.t{background:var(--clip-text);border-color:#7c5cff88;align-items:center}
+.clip .wa{position:absolute;inset:3px 0 0;width:100%;height:calc(100% - 3px);pointer-events:none}
 .clip.a{background-color:var(--clip-audio);border-color:#22d3a655;background-repeat:no-repeat}
 .clip.sel{outline:2px solid var(--ph);outline-offset:-1px;z-index:2}
 .clip.drag{opacity:.85;z-index:5;box-shadow:0 6px 20px #000a}
@@ -341,10 +342,10 @@ h4.sec{font-size:12.5px;margin:18px 0 8px}
   .labels div{height:44px;flex-direction:column;gap:0;justify-content:center;position:relative;cursor:pointer;padding:0}
   .labels em{display:none}.labels .plus{position:absolute;bottom:7px;right:12px;font:800 11px/1 var(--ui);color:var(--text);background:var(--accent);width:13px;height:13px;border-radius:50%;display:grid;place-items:center;font-style:normal}
   .labels div span svg{width:22px;height:22px}
-  .clip.v{padding:0;background-color:#1c1f26}.clip .fs{position:absolute;top:0;left:0;width:100%;height:calc(100% - 26px);pointer-events:none;border-radius:6px 6px 0 0}
-  .clip .wv{position:absolute;left:0;bottom:0;width:100%;height:24px;pointer-events:none;background:#15171c}.clip.v .vw{display:none}
-  .lane:has(#laneM){height:90px}.labels div:nth-child(3){height:90px;padding-bottom:24px}.labels div:nth-child(3) .plus{bottom:31px}
-  .dbadge{position:absolute;left:6px;bottom:30px;font:700 10.5px/1 var(--ui);color:#fff;background:#000a;padding:3px 5px;border-radius:5px;pointer-events:none;z-index:2}.clip.sel .dbadge{display:none}
+  .clip.v{padding:0;background-color:#1c1f26}.clip .fs{position:absolute;top:0;left:0;width:100%;height:calc(100% - 30px);pointer-events:none;border-radius:6px 6px 0 0}
+  .clip .wv{position:absolute;left:0;bottom:0;width:100%;height:28px;pointer-events:none;background:#15171c}.clip.v .vw{display:none}
+  .lane:has(#laneM){height:94px}.labels div:nth-child(3){height:94px;padding-bottom:28px}.labels div:nth-child(3) .plus{bottom:31px}
+  .dbadge{position:absolute;left:6px;bottom:34px;font:700 10.5px/1 var(--ui);color:#fff;background:#000a;padding:3px 5px;border-radius:5px;pointer-events:none;z-index:2}.clip.sel .dbadge{display:none}
   .trb{top:33px;width:26px;height:26px;margin:-13px 0 0 -2px;background:#fff;color:#111;border:0;border-radius:6px;box-shadow:0 2px 8px #0008}.trb.has{background:#ffc83d;color:#111}
   .clip.v .lbl{display:none}
   .clip.sel{outline:2.5px solid #ffc83d!important;outline-offset:-1px}.clip.sel .h{background:#ffc83d!important}.clip.sel .h::after{background:#000!important}
@@ -1463,7 +1464,7 @@ function renderTimeline(){
   requestAnimationFrame(paintStrips);
   $('#laneT').innerHTML=P.texts.map(t=>`<div class="clip t${cls('t',t.id)}" data-k="t" data-id="${t.id}" style="top:calc(${t._row}*100%/${TR});height:calc(100%/${TR} - ${TR>1?2:0}px);bottom:auto;left:${t.start*pps}px;width:${t.dur*pps}px">${hd}${kd(t,'t')}<span class="lbl">${esc(t.text)}</span></div>`).join('');
   const ends=[];[...P.audios].sort((a,b)=>a.start-b.start).forEach(a=>{let r=ends.findIndex(e=>e<=a.start+.01);if(r<0)r=ends.length<3?ends.length:2;ends[r]=a.start+dur(a);a._row=r});const R=Math.max(1,ends.length);
-  $('#laneA').innerHTML=P.audios.map(a=>{const m=media.get(a.mid)||{};return `<div class="clip a${cls('a',a.id)}" data-k="a" data-id="${a.id}" style="top:calc(${a._row}*100%/${R});height:calc(100%/${R} - ${R>1?2:0}px);bottom:auto;left:${a.start*pps}px;width:${dur(a)*pps}px;background-image:url('${m.wave||''}');background-size:${(m.duration||1)/(a.speed||1)*pps}px 70%;background-position:${-a.in/(a.speed||1)*pps}px center">${hd}${kd(a,'a')}<span class="lbl">${esc(m.name||'')}</span>${(a.beats||[]).filter(b=>b>=a.in&&b<=a.out).map(b=>`<i class="beat" style="left:${(b-a.in)/(a.speed||1)*pps}px"></i>`).join('')}</div>`}).join('');
+  $('#laneA').innerHTML=P.audios.map(a=>{const m=media.get(a.mid)||{};return `<div class="clip a${cls('a',a.id)}" data-k="a" data-id="${a.id}" style="top:calc(${a._row}*100%/${R});height:calc(100%/${R} - ${R>1?2:0}px);bottom:auto;left:${a.start*pps}px;width:${dur(a)*pps}px;>${m.file?'<canvas class="wv wa"></canvas>':''}${hd}${kd(a,'a')}<span class="lbl">${esc(m.name||'')}</span>${(a.beats||[]).filter(b=>b>=a.in&&b<=a.out).map(b=>`<i class="beat" style="left:${(b-a.in)/(a.speed||1)*pps}px"></i>`).join('')}</div>`}).join('');
 }
 /* Filmstrip: a few frames per video are grabbed once (in the background) and tiled along each clip by time, like VN. */
 const frameJobs=new Map();
@@ -1476,12 +1477,17 @@ function videoFrames(m){if(m._frames)return m._frames;if(frameJobs.has(m.id)||!m
     m._frames=out;v.removeAttribute('src');v.load();paintStrips()})());return null}
 const peakJobs=new Map();
 function peaksOf(m){if(m._peaks)return m._peaks;if(peakJobs.has(m.id)||!m.file)return null; // loudness 40 times a second, for drawing the sound under the frames
-  peakJobs.set(m.id,(async()=>{try{const ab=await new OfflineAudioContext(1,1,16000).decodeAudioData(await m.file.arrayBuffer()),d=ab.getChannelData(0),hop=Math.round(ab.sampleRate/40),P2=new Float32Array(Math.ceil(d.length/hop));
+  peakJobs.set(m.id,(async()=>{try{const ab=await new OfflineAudioContext(1,1,16000).decodeAudioData(await m.file.arrayBuffer()),d=ab.getChannelData(0),hop=Math.round(ab.sampleRate/100),P2=new Float32Array(Math.ceil(d.length/hop));
     for(let i=0;i<P2.length;i++){let mx=0;for(let j=i*hop;j<Math.min(d.length,(i+1)*hop);j+=3){const v=Math.abs(d[j]);if(v>mx)mx=v}P2[i]=mx}let top=0;for(const v of P2)if(v>top)top=v;if(top>0)for(let i=0;i<P2.length;i++)P2[i]=Math.min(1,P2[i]/top);m._peaks=P2}catch(e){m._peaks=new Float32Array(0)}paintStrips()})());return null}
-function paintStrips(){for(const el of document.querySelectorAll('#laneM .clip canvas.wv')){const c=P.main.find(x=>x.id===el.parentNode.dataset.id),m=c&&media.get(c.mid);if(!m)continue;const pk=peaksOf(m);
-  const W=el.clientWidth,H=el.clientHeight;if(!W||!H)continue;const k=Math.min(1,8000/W),cw=Math.max(1,Math.round(W*k)),ch=H*2;if(el.width!==cw||el.height!==ch){el.width=cw;el.height=ch}
-  const x=el.getContext('2d'),on=sel&&sel.k==='m'&&sel.id===c.id,sp=c.speed||1;x.clearRect(0,0,cw,ch);if(!pk||!pk.length||(c.vol??1)<=0&&!(c.kf||[]).some(f=>f.vol>0)){x.fillStyle='#ffffff14';x.fillRect(0,ch-3,cw,3);continue}
-  x.fillStyle=on?'#d9a514':'#6b7280';x.beginPath();x.moveTo(0,ch);for(let px=0;px<=cw;px+=2){const t=c.in+(px/k/pps)*sp,v=pk[Math.min(pk.length-1,Math.floor(t*40))]||0;x.lineTo(px,ch-Math.max(1.5,v*(ch-3)))}x.lineTo(cw,ch);x.closePath();x.fill()}
+function paintStrips(){ // sound waves: thin bars from the bottom, each the loudest moment of its slice of time
+  for(const el of document.querySelectorAll('#laneM .clip canvas.wv,#laneA .clip canvas.wv')){const box=el.parentNode,k0=box.dataset.k,c=(k0==='a'?P.audios:P.main).find(x=>x.id===box.dataset.id),m=c&&media.get(c.mid);if(!m)continue;const pk=peaksOf(m);
+    const W=el.clientWidth,H=el.clientHeight;if(!W||!H)continue;const dpr=Math.min(2,devicePixelRatio||1),k=Math.min(dpr,8000/W),cw=Math.max(1,Math.round(W*k)),ch=Math.round(H*dpr);if(el.width!==cw||el.height!==ch){el.width=cw;el.height=ch}
+    const x=el.getContext('2d'),on=sel&&sel.k===k0&&sel.id===c.id,sp=c.speed||1;x.clearRect(0,0,cw,ch);
+    if(!pk||!pk.length||(c.vol??1)<=0&&!(c.kf||[]).some(f=>f.vol>0)){x.fillStyle='#ffffff22';x.fillRect(0,ch-2*dpr,cw,2*dpr);continue}
+    const gr=x.createLinearGradient(0,0,0,ch);if(k0==='a'){gr.addColorStop(0,on?'#ffe08a':'#5eead4');gr.addColorStop(1,on?'#c8920c':'#0f9f86')}else{gr.addColorStop(0,on?'#ffd75e':'#9ca3af');gr.addColorStop(1,on?'#b8860b':'#4b5563')}
+    x.fillStyle=gr;const bw=Math.max(1,Math.round(dpr*1.2)),gap=Math.max(1,Math.round(dpr)),step=bw+gap,vol=Math.min(1.4,c.vol??1);
+    for(let px=0;px<cw;px+=step){const t0=c.in+(px/k/pps)*sp,t1=c.in+((px+step)/k/pps)*sp;let i0=Math.floor(t0*100),i1=Math.max(i0+1,Math.ceil(t1*100)),mx=0;for(let i=i0;i<i1&&i<pk.length;i++)if(pk[i]>mx)mx=pk[i];
+      const h=Math.max(dpr,Math.sqrt(mx)*Math.min(1,vol)*(ch-dpr*2));x.fillRect(px,ch-h,bw,h)}}
   paintFrames()}
 function paintFrames(){for(const el of document.querySelectorAll('#laneM .clip canvas.fs')){const c=P.main.find(x=>x.id===el.parentNode.dataset.id),m=c&&media.get(c.mid);if(!m)continue;
   const F=videoFrames(m);if(!F||!F.length)continue;const W=el.clientWidth,H=el.clientHeight;if(!W||!H)continue;
