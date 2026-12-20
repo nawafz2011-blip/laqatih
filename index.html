@@ -2187,9 +2187,9 @@ async function startRealtime(){
   };
   rec.start(250);play();
 }
-async function saveAndroid(blob,name,toDownloads){ // inside the Android app: stream the file to the gallery (or Downloads) in base64 chunks
+async function saveAndroid(blob,name,toDownloads,prog){ // inside the Android app: stream the file to the gallery (or Downloads) in base64 chunks
   const A=window.LaqtaAndroid,CH=3<<20,ok=toDownloads?A.beginDownload(name,'application/octet-stream'):A.begin(name,(blob.type||'video/mp4').split(';')[0]);if(!ok)throw new Error('save');
-  for(let o=0;o<blob.size;o+=CH){const u=new Uint8Array(await blob.slice(o,o+CH).arrayBuffer());let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));if(!A.chunk(btoa(s)))throw 0}
+  for(let o=0;o<blob.size;o+=CH){if(prog)prog(o/blob.size);const u=new Uint8Array(await blob.slice(o,o+CH).arrayBuffer());let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));if(!A.chunk(btoa(s)))throw 0}
   if(!A.end())throw 0;
 }
 function finishExport(){if(!exporting||exporting.stopping)return;exporting.stopping=true;pause();try{exporting.rec.stop()}catch(e){}}
@@ -2279,9 +2279,9 @@ async function saveBackup(){
     for(const m of ms){const {blob,...meta}=m;if(blob){parts.push(blob);head.media.push({...meta,mime:blob.type,off,size:blob.size});off+=blob.size}else head.media.push({...meta,off:-1,size:0})}
     for(const f of fs){const b=new Blob([f.buf]);parts.push(b);head.fonts.push({fam:f.fam,label:f.label,off,size:b.size});off+=b.size}
     const hj=new TextEncoder().encode(JSON.stringify(head)),len=String(hj.length).padStart(12,'0'),blob=new Blob(['LAQTA1',len,hj,...parts],{type:'application/octet-stream'});
-    const name=`laqta-backup-${new Date().toISOString().slice(0,10)}.laqta`;hideLoading();
-    if(inApp()&&LaqtaAndroid.beginDownload){await saveAndroid(blob,name,true);toast('انحفظت النسخة في التنزيلات: Download/Laqta')}
-    else{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('تم تنزيل النسخة الاحتياطية')}
+    const name=`laqta-backup-${new Date().toISOString().slice(0,10)}.laqta`;
+    if(inApp()&&LaqtaAndroid.beginDownload){const mb=(blob.size/1048576).toFixed(0);await saveAndroid(blob,name,true,p=>showLoading(`جاري حفظ النسخة الاحتياطية (${mb} ميجا)… ${Math.round(p*100)}%`));hideLoading();toast('انحفظت النسخة في التنزيلات: Download/Laqta')}
+    else{hideLoading();const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('تم تنزيل النسخة الاحتياطية')}
   }catch(e){hideLoading();toast('ما قدرنا نسوي النسخة: '+(e&&e.message||e))}
 }
 async function loadBackup(file){
@@ -2333,8 +2333,7 @@ function updateBanner(){
   box.innerHTML=`<div class="upd"><b>فيه تحديث جديد · 1.0.${upd.n}</b>${body}</div>`;
 }
 document.addEventListener('click',async e=>{
-  if(e.target.closest('[data-updgo]')){ // a backup of every project goes to Download/Laqta before each update, just in case
-    if((await DB.all('projects').catch(()=>[])).length)await saveBackup().catch(()=>{});
+  if(e.target.closest('[data-updgo]')){ // the update installs over the app and keeps its data, so it starts straight away
     updState='progress';updP=0;updateBanner();try{LaqtaAndroid.downloadUpdate(upd.url)}catch(_){updState='fail';updateBanner()}}
   else if(e.target.closest('[data-updlater]')){upd=null;updateBanner()}
 });
