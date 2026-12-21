@@ -58,6 +58,10 @@ h3 small{color:var(--mute);font-weight:400}
 #box{flex:1;min-height:0;display:grid;place-items:center;padding:14px;position:relative}
 #rotBadge{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:8;background:#000a;color:#fff;font:600 13px/1 ui-monospace,monospace;padding:5px 10px;border-radius:99px;direction:ltr;pointer-events:none}
 #rotBadge.on{background:var(--accent)}
+.ptxh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ptxh label{margin:0}
+.tgl{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;padding:6px 11px;border-radius:99px;border:1.5px solid var(--line);color:var(--mute);background:var(--panel2)}
+.tgl i{width:26px;height:15px;border-radius:9px;background:var(--line);position:relative}.tgl i::after{content:'';position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#aaa;transition:.15s}
+.tgl.on{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}.tgl.on i{background:var(--accent)}.tgl.on i::after{right:13px;background:#fff}
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}.pgrid button{flex-direction:row;gap:8px;justify-content:center;padding:12px 4px;background:var(--panel2);border:0}
 .pmove{display:flex;gap:16px;align-items:center;justify-content:space-between}.pxy{display:flex;flex-direction:column;gap:10px;flex:1}.pxy label{display:flex;align-items:center;gap:10px;font:600 15px var(--ui);color:var(--mute)}.pxy input{flex:1;text-align:center;direction:ltr}
 .pad{position:relative;width:132px;height:132px;border-radius:50%;border:1.5px solid var(--line);flex:0 0 132px}.pad button{position:absolute;background:none;border:0;padding:8px;color:var(--text)}
@@ -1113,6 +1117,7 @@ function ensureFont(f){ // the whole family (regular and bold when it has one), 
 const usedFonts=()=>[...new Set(P.texts.map(t=>t.font))];
 const loadUsedFonts=()=>Promise.all(usedFonts().map(ensureFont));
 let fontGroup='all',fontQ='';
+let showTF=false;try{showTF=!!localStorage.getItem('laqta-showtf')}catch(e){} // show the text box in the text's own font (pasted mushaf glyph codes then read as the ayah)
 const recentFonts=()=>{try{return JSON.parse(localStorage.getItem('laqta-recent-fonts')||'[]')}catch(e){return[]}};
 function noteFont(f){try{const r=recentFonts().filter(x=>x!==f);r.unshift(f);localStorage.setItem('laqta-recent-fonts',JSON.stringify(r.slice(0,12)))}catch(e){}}
 const allFonts=()=>{const seen=new Set();return [...FONTLIB.map(([f,n,g])=>[f,n,false,g]),...FONTS.map(([f,n])=>[f,n,false,'m']),...customFonts.map(([f,n])=>[f,n,true,'mine'])].filter(x=>!seen.has(x[0])&&seen.add(x[0]))};
@@ -1756,7 +1761,7 @@ function renderProps(){
         <button id="pPrev">معاينة الحركة</button>`,
       kf:kfPanel(s,'t')};
     el.innerHTML=`<h3>خصائص النص ${x}</h3>
-    <div class="field"><label for="pText">النص</label><textarea id="pText" dir="rtl">${esc(s.text)}</textarea></div>
+    <div class="field"><div class="ptxh"><label for="pText">النص</label><button id="pShowF" class="tgl${showTF?' on':''}" type="button" aria-pressed="${showTF}"><i></i>اعرض بشكل الخط</button></div><textarea id="pText" dir="rtl" style="${showTF?`font-family:'${esc(s.font)}',Cairo;font-weight:${s.weight||700};font-size:22px;line-height:1.8`:''}">${esc(s.text)}</textarea></div>
     <div class="tabs ttabs">${[['tpl','قوالب'],['font','الخط'],['pos','الموضع'],['shape','الشكل'],['color','اللون'],['stroke','الحد'],['shadow','الظل'],['bg','الخلفية'],['align','المحاذاة'],['spacing','المسافات'],['anim','الحركة'],['kf','كي فريم']].map(([k,n])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${n}</button>`).join('')}</div>${body[tab]||body.font}
     ${s.sticker||P.texts.filter(t=>!t.sticker).length<2?'':`<div class="applyall"><button id="pAll" class="primary">${ic('copy',16)} تطبيق على كل النصوص</button><label><input type="checkbox" id="pAllPos"> حتى المكان والحجم</label></div>`}`;
     let c=0;const once=()=>{if(!c){commit();c=1}};
@@ -1767,6 +1772,7 @@ function renderProps(){
       for(const t of n){for(const k of Object.keys(s))if(!skip.has(k)&&k[0]!=='_')t[k]=JSON.parse(JSON.stringify(s[k]));if(pos)['x','y','scale','rot'].forEach(k=>t[k]=s[k])}
       refresh();toast(`تم التطبيق على ${n.length} نص`)};
     $('#pText').addEventListener('input',e=>{s.text=e.target.value;renderTimeline()});
+    $('#pShowF').onclick=()=>{showTF=!showTF;try{localStorage.setItem('laqta-showtf',showTF?'1':'')}catch(_){}renderProps()};
     el.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{el._tab=b.dataset.tab;renderProps()});
     el.querySelectorAll('[data-font]').forEach(b=>b.onclick=()=>{const f=b.dataset.font;noteFont(f);set('font',f);ensureFont(f).then(()=>{refresh()});document.fonts&&document.fonts.load(`700 40px "${s.font}"`)});
     if($('#pGrad'))$('#pGrad').onchange=e=>{commit();s.grad={...(s.grad||{c2:'#ff5c8a',dir:'v'}),on:e.target.checked};renderProps()};
