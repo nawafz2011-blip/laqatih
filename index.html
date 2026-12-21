@@ -1473,8 +1473,8 @@ function tlTime(cx){return(cx-$('#laneM').getBoundingClientRect().left)/pps}
 let lastPop=null,lastMobSel=null;
 function renderTimeline(){
   const T=total(),sc=$('#scroll'),pad=isMob()?Math.round(sc.clientWidth/2):0,W=pad?T*pps+2*pad:Math.max(sc.clientWidth,(T+8)*pps);$('#inner').style.width=W+'px';$('#inner').style.paddingLeft=$('#inner').style.paddingRight=pad+'px';
-  const steps=[.5,1,2,5,10,15,30,60,120],step=steps.find(s=>s*pps>=64)||120;let r='';
-  for(let t=0;t*pps<W;t+=step)r+=`<span style="left:${t*pps}px">${fmt(t,false)}</span>`;$('#ruler').innerHTML=r;
+  const steps=[1/30,2/30,5/30,10/30,.5,1,2,5,10,15,30,60,120],step=steps.find(s=>s*pps>=64)||120;let r='';
+  for(let k=0;k*step*pps<W;k++){const t=k*step,fr=Math.round((t%1)*30);r+=`<span style="left:${t*pps}px">${fr&&fr<30?fr+'f':fmt(Math.round(t),false)}</span>`}$('#ruler').innerHTML=r;
   layout();
   const popId=sel&&sel.id!==lastPop?sel.id:null;lastPop=sel?sel.id:null;
   const cls=(k,id)=>sel&&sel.k===k&&sel.id===id?' sel'+(popId===id?' pop':''):'';
@@ -1503,21 +1503,27 @@ const peakJobs=new Map();
 function peaksOf(m){if(m._peaks)return m._peaks;if(peakJobs.has(m.id)||!m.file)return null; // loudness 40 times a second, for drawing the sound under the frames
   peakJobs.set(m.id,(async()=>{try{const ab=await new OfflineAudioContext(1,1,16000).decodeAudioData(await m.file.arrayBuffer()),d=ab.getChannelData(0),hop=Math.round(ab.sampleRate/100),P2=new Float32Array(Math.ceil(d.length/hop));
     for(let i=0;i<P2.length;i++){let mx=0;for(let j=i*hop;j<Math.min(d.length,(i+1)*hop);j+=3){const v=Math.abs(d[j]);if(v>mx)mx=v}P2[i]=mx}let top=0;for(const v of P2)if(v>top)top=v;if(top>0)for(let i=0;i<P2.length;i++)P2[i]=Math.min(1,P2[i]/top);m._peaks=P2}catch(e){m._peaks=new Float32Array(0)}paintStrips()})());return null}
+// Only the part of a clip that is on screen is drawn (a clip zoomed far in can be wider than any canvas), and again on scroll.
+function visPart(el){const box=el.parentNode.getBoundingClientRect(),sr=$('#scroll').getBoundingClientRect(),m=60,v0=Math.max(0,sr.left-m-box.left),v1=Math.min(box.width,sr.right+m-box.left);
+  if(v1-v0<1){el.style.display='none';return null}el.style.display='';el.style.left=v0+'px';el.style.width=(v1-v0)+'px';return{v0,W:v1-v0}}
 function paintStrips(){ // sound waves: thin bars from the bottom, each the loudest moment of its slice of time
   for(const el of document.querySelectorAll('#laneM .clip canvas.wv,#laneA .clip canvas.wv')){const box=el.parentNode,k0=box.dataset.k,c=(k0==='a'?P.audios:P.main).find(x=>x.id===box.dataset.id),m=c&&media.get(c.mid);if(!m)continue;const pk=peaksOf(m);
-    const W=el.clientWidth,H=el.clientHeight;if(!W||!H)continue;const dpr=Math.min(2,devicePixelRatio||1),k=Math.min(dpr,8000/W),cw=Math.max(1,Math.round(W*k)),ch=Math.round(H*dpr);if(el.width!==cw||el.height!==ch){el.width=cw;el.height=ch}
+    const vp=visPart(el);if(!vp)continue;const W=vp.W,H=el.clientHeight;if(!H)continue;const dpr=Math.min(2,devicePixelRatio||1),cw=Math.max(1,Math.round(W*dpr)),ch=Math.round(H*dpr);if(el.width!==cw||el.height!==ch){el.width=cw;el.height=ch}
     const x=el.getContext('2d'),on=sel&&sel.k===k0&&sel.id===c.id,sp=c.speed||1;x.clearRect(0,0,cw,ch);
     if(!pk||!pk.length||(c.vol??1)<=0&&!(c.kf||[]).some(f=>f.vol>0)){x.fillStyle='#ffffff22';x.fillRect(0,ch-2*dpr,cw,2*dpr);continue}
     const gr=x.createLinearGradient(0,0,0,ch);if(k0==='a'){gr.addColorStop(0,on?'#ffe08a':'#5eead4');gr.addColorStop(1,on?'#c8920c':'#0f9f86')}else{gr.addColorStop(0,on?'#ffd75e':'#9ca3af');gr.addColorStop(1,on?'#b8860b':'#4b5563')}
-    x.fillStyle=gr;const bw=Math.max(1,Math.round(dpr*1.2)),gap=Math.max(1,Math.round(dpr)),step=bw+gap,vol=Math.min(1.4,c.vol??1);
-    for(let px=0;px<cw;px+=step){const t0=c.in+(px/k/pps)*sp,t1=c.in+((px+step)/k/pps)*sp;let i0=Math.floor(t0*100),i1=Math.max(i0+1,Math.ceil(t1*100)),mx=0;for(let i=i0;i<i1&&i<pk.length;i++)if(pk[i]>mx)mx=pk[i];
+    x.fillStyle=gr;const bw=Math.max(1,Math.round(dpr*1.2)),gap=Math.max(1,Math.round(dpr)),step=bw+gap,vol=Math.min(1.4,c.vol??1),at=v=>{const f=Math.max(0,v),a=Math.floor(f),b=Math.min(pk.length-1,a+1),r=f-a;return (pk[a]||0)*(1-r)+(pk[b]||0)*r};
+    const first=Math.floor(vp.v0*dpr/step)*step; // bars stay on the same grid while scrolling
+    for(let gx=first;gx<(vp.v0+W)*dpr;gx+=step){const px=gx-vp.v0*dpr,t0=c.in+(gx/dpr/pps)*sp,t1=c.in+((gx+step)/dpr/pps)*sp,i0=t0*100,i1=t1*100;let mx=0;
+      if(i1-i0<1)mx=at((i0+i1)/2);else for(let i=Math.floor(i0);i<Math.ceil(i1)&&i<pk.length;i++)if(pk[i]>mx)mx=pk[i];
       const h=Math.max(dpr,Math.sqrt(mx)*Math.min(1,vol)*(ch-dpr*2));x.fillRect(px,ch-h,bw,h)}}
   paintFrames()}
 function paintFrames(){for(const el of document.querySelectorAll('#laneM .clip canvas.fs')){const c=P.main.find(x=>x.id===el.parentNode.dataset.id),m=c&&media.get(c.mid);if(!m)continue;
-  const F=videoFrames(m);if(!F||!F.length)continue;const W=el.clientWidth,H=el.clientHeight;if(!W||!H)continue;
-  const k=Math.min(1,8000/W),cw=Math.max(1,Math.round(W*k)),ch=Math.round(H*k*2);if(el.width!==cw||el.height!==ch){el.width=cw;el.height=ch}
+  const F=videoFrames(m);if(!F||!F.length)continue;const vp=visPart(el);if(!vp)continue;const W=vp.W,H=el.clientHeight;if(!H)continue;
+  const dpr=Math.min(2,devicePixelRatio||1),cw=Math.max(1,Math.round(W*dpr)),ch=Math.round(H*dpr);if(el.width!==cw||el.height!==ch){el.width=cw;el.height=ch}
   const x=el.getContext('2d'),tw=Math.max(8,F[0].c.width*ch/F[0].c.height),sp=c.speed||1;x.clearRect(0,0,cw,ch);
-  for(let px=0;px<cw;px+=tw){const t=c.in+((px+tw/2)/k/pps)*sp;let best=F[0];for(const f of F)if(Math.abs(f.t-t)<Math.abs(best.t-t))best=f;x.drawImage(best.c,px,0,tw,ch)}}}
+  for(let gx=Math.floor(vp.v0*dpr/tw)*tw;gx<(vp.v0+W)*dpr;gx+=tw){const t=c.in+((gx+tw/2)/dpr/pps)*sp;let best=F[0];for(const f of F)if(Math.abs(f.t-t)<Math.abs(best.t-t))best=f;x.drawImage(best.c,gx-vp.v0*dpr,0,tw,ch)}}}
+let stripRaf=0;$('#scroll').addEventListener('scroll',()=>{if(!stripRaf)stripRaf=requestAnimationFrame(()=>{stripRaf=0;paintStrips()})},{passive:true});
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let drag=null;
 $('#inner').addEventListener('pointerdown',e=>{
@@ -1652,7 +1658,7 @@ let tlPinch=null,cvPinch=null;
 const tdist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),tang=t=>Math.atan2(t[1].clientY-t[0].clientY,t[1].clientX-t[0].clientX)*180/Math.PI;
 $('#scroll').addEventListener('touchstart',e=>{if(e.touches.length===2){tlPinch={d0:Math.max(20,Math.abs(e.touches[0].clientX-e.touches[1].clientX)),p0:pps,t:time};drag=null}},{passive:true});
 $('#scroll').addEventListener('touchmove',e=>{if(!tlPinch||e.touches.length!==2)return;e.preventDefault();const d=Math.max(20,Math.abs(e.touches[0].clientX-e.touches[1].clientX));
-  pps=clamp(tlPinch.p0*d/tlPinch.d0,10,500);$('#zoom').value=Math.min(300,pps);renderTimeline();const sc=$('#scroll');if(isMob())sc.scrollLeft=tlPinch.t*pps;placeClipBar()},{passive:false});
+  pps=clamp(tlPinch.p0*d/tlPinch.d0,10,1200);$('#zoom').value=Math.min(300,pps);renderTimeline();const sc=$('#scroll');if(isMob())sc.scrollLeft=tlPinch.t*pps;placeClipBar()},{passive:false});
 $('#scroll').addEventListener('touchend',e=>{if(e.touches.length<2&&tlPinch){tlPinch=null;refresh()}},{passive:true});
 cv.addEventListener('touchstart',e=>{const s=getSel();if(e.touches.length!==2||!s||sel.k==='a'||sel.k==='tr')return;const v=evalP(s,lt(sel.k,s));cvPinch={d0:Math.max(10,tdist(e.touches)),a0:tang(e.touches),s0:v.scale,r0:v.rot,c:false}},{passive:true});
 cv.addEventListener('touchmove',e=>{if(!cvPinch||e.touches.length!==2)return;e.preventDefault();const s=getSel();if(!s)return;if(!cvPinch.c){commit();cvPinch.c=true}
