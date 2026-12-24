@@ -982,7 +982,7 @@ function qPlace(list,o){ // put the ayahs on the timeline (and optionally the su
   for(const x of list){const words=QD[x.s][x.a].split(/\s+/),parts=[],mx=o.split?12:1e9;for(let i=0;i<words.length;i+=mx)parts.push(words.slice(i,i+mx));
     const tot=words.length,d=Math.max(.6,x.e-x.t);let t=x.t;
     parts.forEach((pw,k)=>{const pd=d*pw.length/tot,txt=pw.join(' ')+(k===parts.length-1&&o.num?' '+ayahMark(x.a+1):'');
-      const it=norm({id:uid(),text:txt,start:+t.toFixed(2),dur:+Math.max(.4,pd).toFixed(2),size:Math.round(W*.062),color:'#ffffff',font:'Amiri Quran',weight:400,x:.5,y:o.taf?.66:.78,bg:false,shadow:.7,ain:'fade',aout:'fade',caption:true,quran:{s:x.s,a:x.a}});P.texts.push(it);made.push(it);t+=pd});
+      const it=norm({id:uid(),text:txt,start:+t.toFixed(2),dur:+Math.max(.4,pd).toFixed(2),size:Math.round(W*.062),color:'#ffffff',font:'Amiri Quran',weight:400,x:.5,y:o.taf?.66:.72,stroke:.38,strokeColor:'#000000',shadow:.22,shColor:'#000000',bg:true,bgHex:'#000000',bgOp:.36,bgR:.35,bgPad:.32,ain:'fade',aout:'fade',caption:true,quran:{s:x.s,a:x.a}});P.texts.push(it);made.push(it);t+=pd});
     if(o.taf&&TM){P.texts.push(norm({id:uid(),text:TM[x.s][x.a],start:+x.t.toFixed(2),dur:+d.toFixed(2),size:Math.round(W*.03),color:'#ffffff',font:'Tajawal',weight:700,x:.5,y:.88,bg:true,bgHex:'#000000',bgOp:.55,bgR:.25,shadow:0,ain:'fade',aout:'fade',tafsir:{s:x.s,a:x.a}}))}}
   document.fonts&&document.fonts.load('40px "Amiri Quran"').then(()=>draw());sel=made[0]?{k:'t',id:made[0].id}:null;refresh();return made.length}
 let qOpt={tab:'auto',s:0,a0:1,a1:7,mode:'pause',secs:5,num:true,title:true,taf:false,split:true};
@@ -1081,6 +1081,7 @@ async function openTafsir(){const t=getSel();if(!t||!t.quran&&!t.tafsir)return t
 // Text templates: each sets the whole look (font, colours, stroke, shadow, background, spacing) and some an entrance animation.
 const TBASE={stroke:0,strokeColor:'#000000',shadow:0,shColor:'#000000',shX:0,shY:0,glow:false,bg:false,bgHex:'#000000',bgOp:.62,bgR:.25,bgPad:.35,ls:0,lh:1.3,weight:700};
 const PRESETS=[
+  ['آية نظيفة',{font:'Amiri Quran',weight:400,color:'#ffffff',stroke:.38,strokeColor:'#000000',shadow:.22,bg:true,bgHex:'#000000',bgOp:.36,bgR:.35,bgPad:.32}],
   ['عنوان',{font:'Cairo',weight:800,color:'#ffffff',shadow:.6}],
   ['سطر نص',{font:'Tajawal',color:'#ffffff',bg:true,bgHex:'#000000',bgOp:.62}],
   ['يوتيوبر',{font:'Cairo',weight:800,color:'#ffd400',stroke:5,strokeColor:'#000000',shadow:.4,ain:'pop'}],
@@ -1114,6 +1115,8 @@ function ensureFont(f){ // the whole family (regular and bold when it has one), 
   const p=new Promise(res=>{const add=x=>{const l=document.createElement('link');l.rel='stylesheet';l.href=gfUrl(f,x);l.onload=()=>res();l.onerror=()=>{l.remove();if(x)add('');else res()};document.head.appendChild(l)};add(':wght@400;700')})
     .then(()=>Promise.all([document.fonts.load(`400 40px "${f}"`,'أبجد Abc'),document.fonts.load(`700 40px "${f}"`,'أبجد Abc')]).catch(()=>{})).then(()=>{try{draw()}catch(e){}});
   fontReady.set(f,p);return p}
+const ONE_WEIGHT=new Set(['Amiri Quran','Lalezar','Rakkas','Jomhuria','Katibeh','Blaka','Blaka Hollow','Blaka Ink','Badeen Display','Mirza','Qahiri','Ruwudu','Vibes','Gulzar','Aref Ruqaa Ink','Reem Kufi Ink','Bebas Neue','Anton','Archivo Black','Abril Fatface','Pacifico','Lobster','Great Vibes','Satisfy','Permanent Marker','Shadows Into Light','Bangers','Righteous','Bungee','Monoton','Press Start 2P','Rubik Mono One','Rubik Bubbles','Rubik Wet Paint','Rubik Glitch']);
+const realWeight=t=>(ONE_WEIGHT.has(t.font)||customFonts.some(c=>c[0]===t.font))?400:(t.weight||700);
 const usedFonts=()=>[...new Set(P.texts.map(t=>t.font))];
 const loadUsedFonts=()=>Promise.all(usedFonts().map(ensureFont));
 let fontGroup='all',fontQ='';
@@ -1138,7 +1141,7 @@ function draw(){
   drawOverlays(W,H);
   for(const t of P.texts){
     t._box=null;if(time<t.start||time>=t.start+t.dur)continue;
-    norm(t);const V=evalP(t,time-t.start);t._op=V.opacity;const lh=t.size*(t.lh||1.3);try{g.letterSpacing=(t.ls||0)+'px'}catch(e){}g.font=`${t.weight} ${t.size}px "${t.font}", Cairo, sans-serif`;const lines=wrapLines(t,(t.boxW?t.boxW*W:W*.9)/Math.max(.05,V.scale)-t.size*.7);g.textBaseline='middle';g.direction='rtl';
+    norm(t);const V=evalP(t,time-t.start);t._op=V.opacity;const lh=t.size*(t.lh||1.3);try{g.letterSpacing=(t.ls||0)+'px'}catch(e){}g.font=`${realWeight(t)} ${t.size}px "${t.font}", Cairo, sans-serif`;const lines=wrapLines(t,(t.boxW?t.boxW*W:W*.9)/Math.max(.05,V.scale)-t.size*.7);g.textBaseline='middle';g.direction='rtl';
     const w=Math.max(...lines.map(l=>g.measureText(l).width)),h=lh*lines.length,cx=V.x*W,cy=V.y*H,pad=t.size*.35,sc=V.scale;
     const bw=t.boxW?Math.max(w,t.boxW*W/Math.max(.05,sc)-t.size*.7):w;t._box={x:cx-(bw/2+pad)*sc,y:cy-(h/2+pad*.6)*sc,w:(bw+pad*2)*sc,h:(h+pad*1.2)*sc};t._fr={cx,cy,hw:(bw/2+pad)*sc,hh:(h/2+pad*.6)*sc,r:V.rot,pad,sc};
     const A=anim(t);
