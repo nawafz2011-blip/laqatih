@@ -1116,7 +1116,8 @@ function ensureFont(f){ // the whole family (regular and bold when it has one), 
     .then(()=>Promise.all([document.fonts.load(`400 40px "${f}"`,'أبجد Abc'),document.fonts.load(`700 40px "${f}"`,'أبجد Abc')]).catch(()=>{})).then(()=>{try{draw()}catch(e){}});
   fontReady.set(f,p);return p}
 const ONE_WEIGHT=new Set(['Amiri Quran','Lalezar','Rakkas','Jomhuria','Katibeh','Blaka','Blaka Hollow','Blaka Ink','Badeen Display','Mirza','Qahiri','Ruwudu','Vibes','Gulzar','Aref Ruqaa Ink','Reem Kufi Ink','Bebas Neue','Anton','Archivo Black','Abril Fatface','Pacifico','Lobster','Great Vibes','Satisfy','Permanent Marker','Shadows Into Light','Bangers','Righteous','Bungee','Monoton','Press Start 2P','Rubik Mono One','Rubik Bubbles','Rubik Wet Paint','Rubik Glitch']);
-const realWeight=t=>(ONE_WEIGHT.has(t.font)||customFonts.some(c=>c[0]===t.font))?400:(t.weight||700);
+const oneWeight=f=>ONE_WEIGHT.has(f)||customFonts.some(c=>c[0]===f);
+const realWeight=t=>oneWeight(t.font)&&!t.thick?400:(t.thick?Math.max(700,t.weight||700):(t.weight||700)); // a one-weight font is drawn thin unless the text asks for the thick (made-up bold) look
 const usedFonts=()=>[...new Set(P.texts.map(t=>t.font))];
 const loadUsedFonts=()=>Promise.all(usedFonts().map(ensureFont));
 let fontGroup='all',fontQ='';
@@ -1743,7 +1744,7 @@ function renderProps(){
           return L.map(([f,n,c,g])=>{previewFont(f,sample(g)+n);return `<button data-font="${esc(f)}" class="${f===s.font?'on':''}" style="font-family:'${f}',Cairo"><span>${sample(g)}</span><small>${esc(n)}${c?' · خطك':''}</small></button>`}).join('')||'<p class="hint">ما فيه خطوط هنا</p>'})()}
         <label class="fup" for="fontFile"><b>＋</b>خط من جهازك<small>TTF · OTF · WOFF</small></label></div>
         ${rng('pSize','الحجم',16,Math.round(cv.width*.25),1,s.size,s.size)}
-        <div class="field"><span class="lab">السماكة</span>${chips('weight',[[400,'عادي'],[700,'عريض'],[800,'أعرض']],+s.weight)}</div>`,
+        <div class="field"><span class="lab">السماكة</span>${oneWeight(s.font)?`<div class="chips"><button data-thick="0" class="${s.thick?'':'on'}">نحيف · نظيف</button><button data-thick="1" class="${s.thick?'on':''}">عريض · مثل القديم</button></div>`:chips('weight',[[400,'عادي'],[700,'عريض'],[800,'أعرض']],+s.weight)}</div>`,
       tpl:`<div class="presets tpls">${PRESETS.map(([n,p],i)=>`<button data-preset="${i}"><span style="${presetCss(p)}">${n}</span></button>`).join('')}</div>`,
       shape:`
         ${rng('pOp','الشفافية',.1,1,.05,s.opacity,Math.round(s.opacity*100)+'%')}`,
@@ -1790,6 +1791,7 @@ function renderProps(){
     el.querySelectorAll('[data-fg]').forEach(b=>b.onclick=()=>{fontGroup=b.dataset.fg;renderProps()});
     if($('#fQ'))$('#fQ').oninput=e=>{fontQ=e.target.value;const pos=e.target.selectionStart;renderProps();const q=$('#fQ');if(q){q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}}};
     el.querySelectorAll('[data-weight]').forEach(b=>b.onclick=()=>set('weight',+b.dataset.weight));
+    el.querySelectorAll('[data-thick]').forEach(b=>b.onclick=()=>set('thick',b.dataset.thick==='1'));
     el.querySelectorAll('[data-align]').forEach(b=>b.onclick=()=>set('align',b.dataset.align));
     if(el._tab==='pos')bindPos(el,s,'t');
     el.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>set('color',b.dataset.color));
