@@ -58,6 +58,7 @@ h3 small{color:var(--mute);font-weight:400}
 #box{flex:1;min-height:0;display:grid;place-items:center;padding:14px;position:relative}
 #rotBadge{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:8;background:#000a;color:#fff;font:600 13px/1 ui-monospace,monospace;padding:5px 10px;border-radius:99px;direction:ltr;pointer-events:none}
 #rotBadge.on{background:var(--accent)}
+.solids{display:flex;align-items:center;gap:8px;margin:0 0 10px;overflow-x:auto;scrollbar-width:none}.solids span{font-size:12px;color:var(--mute);white-space:nowrap}#libColors{display:flex;gap:7px}#libColors button{width:30px;height:30px;border-radius:8px;padding:0;border:1.5px solid var(--line);flex:0 0 30px}
 .ptxh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ptxh label{margin:0}
 .tgl{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;padding:6px 11px;border-radius:99px;border:1.5px solid var(--line);color:var(--mute);background:var(--panel2)}
 .tgl i{width:26px;height:15px;border-radius:9px;background:var(--line);position:relative}.tgl i::after{content:'';position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#aaa;transition:.15s}
@@ -390,7 +391,7 @@ h4.sec{font-size:12.5px;margin:18px 0 8px}
         <label class="drop" id="drop"><b>+</b>اسحب فيديو أو صور أو صوت هنا، أو اضغط للاختيار
           <input type="file" id="file" multiple accept="video/*,image/*,audio/*" hidden>
         </label>
-        <div class="grid" id="libGrid"></div>
+        <div class="solids"><span>طبقة لون</span><div id="libColors"></div></div><div class="grid" id="libGrid"></div>
       </div>
       <div id="libSounds" hidden></div>
       <div id="libStk" hidden></div>
@@ -725,14 +726,14 @@ function wrapLines(t,maxW){ // keep long lines inside the frame: break at spaces
 /* ---------- keyframes & easing ---------- */
 const KP=['x','y','scale','rot','opacity'],KTOL=1/30;
 // Everything else a keyframe can animate: any slider on a clip (nested paths like 'mask.w').
-const ANIMP=[['mask.x',.5],['mask.y',.5],['mask.w',.6],['mask.h',.6],['adj.b',1],['adj.c',1],['adj.s',1],['adj.h',0],['adj.w',0],['fxI',.7],['vol',1],['crop.l',0],['crop.t',0],['crop.r',0],['crop.b',0],['chroma.sim',.35],['chroma.smooth',.15]];
+const ANIMP=[['mask.x',.5],['mask.y',.5],['mask.w',.6],['mask.h',.6],['mask.f',0],['mask.r',0],['adj.b',1],['adj.c',1],['adj.s',1],['adj.h',0],['adj.w',0],['fxI',.7],['vol',1],['crop.l',0],['crop.t',0],['crop.r',0],['crop.b',0],['chroma.sim',.35],['chroma.smooth',.15]];
 const getP=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
 function setP(o,p,v){const ks=p.split('.'),last=ks.pop();let a=o;for(const k of ks){if(a[k]==null||typeof a[k]!=='object')a[k]={};a=a[k]}a[last]=v}
 const pdef=(it,k)=>{if(k.includes('.')||k==='fxI'||k==='vol'){const d=ANIMP.find(x=>x[0]===k);return getP(it,k)??(d?d[1]:0)}return it[k]??(k==='scale'||k==='opacity'?1:0)};
 const ALLP=[...KP,...ANIMP.map(x=>x[0])];
 function viewOf(c,V){if(!c.kf||!c.kf.length)return c;const g2=k=>V[k];
   return{...c,vol:g2('vol'),fxI:g2('fxI'),adj:{b:g2('adj.b'),c:g2('adj.c'),s:g2('adj.s'),h:g2('adj.h'),w:g2('adj.w')},crop:{l:g2('crop.l'),t:g2('crop.t'),r:g2('crop.r'),b:g2('crop.b')},
-    mask:c.mask&&{...c.mask,x:g2('mask.x'),y:g2('mask.y'),w:g2('mask.w'),h:g2('mask.h')},chroma:c.chroma&&{...c.chroma,sim:g2('chroma.sim'),smooth:g2('chroma.smooth')}}}
+    mask:c.mask&&{...c.mask,x:g2('mask.x'),y:g2('mask.y'),w:g2('mask.w'),h:g2('mask.h'),f:g2('mask.f'),r:g2('mask.r')},chroma:c.chroma&&{...c.chroma,sim:g2('chroma.sim'),smooth:g2('chroma.smooth')}}}
 function bez(x1,y1,x2,y2){const cx=3*x1,bx=3*(x2-x1)-cx,ax=1-cx-bx,cy=3*y1,by=3*(y2-y1)-cy,ay=1-cy-by,X=t=>((ax*t+bx)*t+cx)*t,Y=t=>((ay*t+by)*t+cy)*t,dX=t=>(3*ax*t+2*bx)*t+cx;
   return x=>{if(x<=0)return 0;if(x>=1)return 1;let t=x;for(let i=0;i<8;i++){const d=dX(t);if(Math.abs(d)<1e-6)break;t-=(X(t)-x)/d}
     if(!(t>=0&&t<=1)||Math.abs(X(t)-x)>1e-3){let lo=0,hi=1;for(let i=0;i<30;i++){t=(lo+hi)/2;X(t)<x?lo=t:hi=t}}return Y(t)}}
@@ -1244,7 +1245,20 @@ function drawMedia(c,s,cx,cy,V,W,H,isMain){
     const bx=blurC.getContext('2d');bx.imageSmoothingEnabled=true;bx.drawImage(s,sx,sy,sw,sh,(bw-cw/22)/2,(bh-ch/22)/2,cw/22,ch/22);
     g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(blurC,-W*.04,-H*.04,W*1.08,H*1.08);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(0,0,W,H);g.restore()}
   g.save();g.translate(cx+F.dx,cy+F.dy);g.rotate(V.rot*Math.PI/180);g.scale(V.scale*F.s*(c.flipH?-1:1),V.scale*F.s*(c.flipV?-1:1));g.globalAlpha=clamp(V.opacity,0,1);g.filter=fl;
-  const mk=c.mask;if(mk&&mk.type&&mk.type!=='none'){const mw=(mk.w??.6)*dw,mh=(mk.h??.6)*dh,mx=((mk.x??.5)-.5)*dw,my=((mk.y??.5)-.5)*dh;g.beginPath();if(mk.inv)g.rect(-dw/2-2,-dh/2-2,dw+4,dh+4);maskPath(mk.type,mx,my,mw,mh);g.clip(mk.inv?'evenodd':'nonzero')}
+  const mk=c.mask;
+  if(mk&&mk.type&&mk.type!=='none'&&((mk.f||0)>.001||(mk.r||0)||mk.type==='line'||mk.type==='band')){
+    const q=Math.min(2,Math.max(.25,(PX||1))),cw=Math.max(2,Math.round(dw*q)),ch=Math.max(2,Math.round(dh*q));
+    if(featC.width!==cw||featC.height!==ch){featC.width=cw;featC.height=ch;featM.width=cw;featM.height=ch}
+    const a=featC.getContext('2d'),b=featM.getContext('2d'),ks2=keyedSource(c,s,sx,sy,sw,sh);a.setTransform(1,0,0,1,0,0);a.clearRect(0,0,cw,ch);a.filter=fl;
+    if(ks2)a.drawImage(ks2,0,0,cw,ch);else a.drawImage(s,sx,sy,sw,sh,0,0,cw,ch);a.filter='none';
+    b.setTransform(1,0,0,1,0,0);b.clearRect(0,0,cw,ch);const fp=(mk.f||0)*Math.min(cw,ch)*.35;b.filter=fp>.5?`blur(${fp.toFixed(1)}px)`:'none';b.fillStyle='#fff';
+    b.translate(cw/2+((mk.x??.5)-.5)*cw,ch/2+((mk.y??.5)-.5)*ch);b.rotate((mk.r||0)*Math.PI/180);const mw2=(mk.w??.6)*cw,mh2=(mk.h??.6)*ch,B=Math.hypot(cw,ch)*2;b.beginPath();
+    if(mk.type==='line')b.rect(-B,0,2*B,B); // keeps what is below the line (flip it with invert or by turning it)
+    else if(mk.type==='band')b.rect(-B,-mh2/2,2*B,mh2);else maskPathOn(b,mk.type,0,0,mw2,mh2);
+    b.fill();if(mk.inv){b.setTransform(1,0,0,1,0,0);b.filter='none';b.globalCompositeOperation='xor';b.fillRect(0,0,cw,ch);b.globalCompositeOperation='source-over'}
+    a.globalCompositeOperation='destination-in';a.drawImage(featM,0,0);a.globalCompositeOperation='source-over';
+    g.filter='none';g.drawImage(featC,-dw/2,-dh/2,dw,dh);g.restore();return{dw:dw*V.scale,dh:dh*V.scale}}
+  if(mk&&mk.type&&mk.type!=='none'){const mw=(mk.w??.6)*dw,mh=(mk.h??.6)*dh,mx=((mk.x??.5)-.5)*dw,my=((mk.y??.5)-.5)*dh;g.beginPath();if(mk.inv)g.rect(-dw/2-2,-dh/2-2,dw+4,dh+4);maskPath(mk.type,mx,my,mw,mh);g.clip(mk.inv?'evenodd':'nonzero')}
   const ks=keyedSource(c,s,sx,sy,sw,sh);
   if(c.fx==='pixel'){ // mosaic: shrink to a few blocks and stretch back without smoothing (use with a mask to hide a face or a plate)
     const I=c.fxI??.7,bw=Math.max(4,Math.round(64-I*56)),bh=Math.max(4,Math.round(bw*sh/sw));if(pixC.width!==bw||pixC.height!==bh){pixC.width=bw;pixC.height=bh}
@@ -1253,6 +1267,12 @@ function drawMedia(c,s,cx,cy,V,W,H,isMain){
   if(F.rgb){g.globalCompositeOperation='lighter';g.globalAlpha=.35*F.rgb*clamp(V.opacity,0,1);g.filter='hue-rotate(120deg)';g.drawImage(s,sx,sy,sw,sh,-dw/2+F.rgb*14,-dh/2,dw,dh);g.filter='hue-rotate(240deg)';g.drawImage(s,sx,sy,sw,sh,-dw/2-F.rgb*14,-dh/2,dw,dh)}
   g.restore();return{dw:dw*V.scale,dh:dh*V.scale};
 }
+function maskPathOn(ctx,t,x,y,w,h){const G0=ctx;if(t==='circle')G0.ellipse(x,y,w/2,h/2,0,0,Math.PI*2);else if(t==='rect')G0.rect(x-w/2,y-h/2,w,h);
+  else if(t==='round'){const r=Math.min(w,h)*.22,L=x-w/2,T=y-h/2;G0.moveTo(L+r,T);G0.arcTo(L+w,T,L+w,T+h,r);G0.arcTo(L+w,T+h,L,T+h,r);G0.arcTo(L,T+h,L,T,r);G0.arcTo(L,T,L+w,T,r);G0.closePath()}
+  else if(t==='heart'){const L=x-w/2,T=y-h/2;G0.moveTo(x,T+h*.3);G0.bezierCurveTo(x,T,L,T,L,T+h*.32);G0.bezierCurveTo(L,T+h*.62,x,T+h*.78,x,T+h);G0.bezierCurveTo(x,T+h*.78,L+w,T+h*.62,L+w,T+h*.32);G0.bezierCurveTo(L+w,T,x,T,x,T+h*.3);G0.closePath()}
+  else if(t==='star'){G0.moveTo(x,y-h/2);for(let i=1;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?.4:1;G0.lineTo(x+Math.cos(a)*w/2*rr,y+Math.sin(a)*h/2*rr)}G0.closePath()}
+}
+const featC=document.createElement('canvas'),featM=document.createElement('canvas');
 function maskPath(t,x,y,w,h){
   if(t==='circle')g.ellipse(x,y,w/2,h/2,0,0,Math.PI*2);
   else if(t==='rect')g.rect(x-w/2,y-h/2,w,h);
@@ -1359,13 +1379,25 @@ new ResizeObserver(fitCanvas).observe($('#box'));
 const hpx=()=>cv.width/PX/Math.max(1,cv.getBoundingClientRect().width); // drawing units per screen pixel
 function hPoints(f,isT){const c=Math.cos(f.r*Math.PI/180),s=Math.sin(f.r*Math.PI/180),P2=(x,y)=>[f.cx+x*c-y*s,f.cy+x*s+y*c],k=hpx();
   return{corners:[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>P2(a*f.hw,b*f.hh)),sides:isT?[P2(-f.hw,0),P2(f.hw,0)]:[],rot:P2(0,f.hh+30*k),P2}}
+function maskGeo(it){const f=it._fr;if(!f||!sel||(sel.k!=='m'&&sel.k!=='o')||!it.mask||!it.mask.type||it.mask.type==='none')return null;const V=evalP(it,lt(sel.k,it)),k=hpx();
+  const c=Math.cos(f.r*Math.PI/180),s2=Math.sin(f.r*Math.PI/180),lx=(V['mask.x']-.5)*2*f.hw,ly=(V['mask.y']-.5)*2*f.hh,cx=f.cx+lx*c-ly*s2,cy=f.cy+lx*s2+ly*c,th=(f.r+(V['mask.r']||0))*Math.PI/180;
+  const d=[Math.cos(th),Math.sin(th)],n=[-Math.sin(th),Math.cos(th)],R=Math.min(f.hw,f.hh),fpx=(V['mask.f']||0)*Math.min(2*f.hw,2*f.hh)*.35,off=30*k+fpx;
+  return{f,k,cx,cy,d,n,th,V,rot:[cx+d[0]*R*.75,cy+d[1]*R*.75],fea:[cx+n[0]*off,cy+n[1]*off],L:Math.hypot(f.hw,f.hh)*1.2}}
+function drawMaskHandles(it){const G=maskGeo(it);if(!G)return;const {k,cx,cy,d,n,L}=G,t=it.mask.type;g.save();g.strokeStyle='#ffc83d';g.fillStyle='#ffc83d';g.lineWidth=2*k;
+  const ln=(ox,oy)=>{g.beginPath();g.moveTo(ox-d[0]*L,oy-d[1]*L);g.lineTo(ox+d[0]*L,oy+d[1]*L);g.stroke()};
+  if(t==='line')ln(cx,cy);else if(t==='band'){const h=(G.V['mask.h']||.3)*2*G.f.hh/2;ln(cx+n[0]*h,cy+n[1]*h);ln(cx-n[0]*h,cy-n[1]*h)}
+  g.beginPath();g.arc(cx,cy,9*k,0,7);g.lineWidth=3*k;g.stroke();g.fillStyle='#ffffff';g.beginPath();g.arc(cx,cy,6*k,0,7);g.fill();
+  const [rx,ry]=G.rot;g.fillStyle='#ffc83d';g.beginPath();g.arc(rx,ry,8*k,0,7);g.fill();
+  const [fx,fy]=G.fea;g.fillStyle='#fff';g.beginPath();g.arc(fx,fy,11*k,0,7);g.fill();g.strokeStyle='#111';g.lineWidth=2*k;g.beginPath();g.moveTo(fx-n[0]*5*k,fy-n[1]*5*k);g.lineTo(fx+n[0]*5*k,fy+n[1]*5*k);
+  g.moveTo(fx+n[0]*5*k,fy+n[1]*5*k);g.lineTo(fx+n[0]*1*k+d[0]*4*k,fy+n[1]*1*k+d[1]*4*k);g.moveTo(fx+n[0]*5*k,fy+n[1]*5*k);g.lineTo(fx+n[0]*1*k-d[0]*4*k,fy+n[1]*1*k-d[1]*4*k);g.stroke();g.restore()}
 function drawHandles(it){const f=it._fr;if(!f||sel.k==='a'||sel.k==='tr')return;const isT=sel.k==='t',k=hpx(),H=hPoints(f,isT);
   g.save();g.lineWidth=2*k;g.strokeStyle='#fff';g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=4*k;g.beginPath();H.corners.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.stroke();g.shadowBlur=0;
   g.fillStyle='#fff';for(const [x,y] of H.corners){g.beginPath();g.arc(x,y,8*k,0,7);g.fill()}
   for(const [x,y] of H.sides){g.save();g.translate(x,y);g.rotate(f.r*Math.PI/180);roundRect(-4*k,-11*k,8*k,22*k,4*k);g.fill();g.restore()}
-  const [rx,ry]=H.rot;g.beginPath();g.arc(rx,ry,12*k,0,7);g.fill();g.strokeStyle='#222';g.lineWidth=2*k;g.beginPath();g.arc(rx,ry,6*k,.6,5.6);g.stroke();
+  const [rx,ry]=H.rot;g.beginPath();g.arc(rx,ry,12*k,0,7);g.fill();drawMaskHandles(it);g.strokeStyle='#222';g.lineWidth=2*k;g.beginPath();g.arc(rx,ry,6*k,.6,5.6);g.stroke();
   g.beginPath();g.moveTo(rx+6*k*Math.cos(5.6),ry+6*k*Math.sin(5.6));g.lineTo(rx+9*k,ry-6*k);g.stroke();g.restore()}
-function handleAt(p){const it=getSel();if(!it||!it._fr||!sel||sel.k==='a'||sel.k==='tr')return null;const isT=sel.k==='t',H=hPoints(it._fr,isT),R=20*hpx(),d=([x,y])=>Math.hypot(p.x-x,p.y-y);
+function handleAt(p){const it=getSel();if(!it||!it._fr||!sel||sel.k==='a'||sel.k==='tr')return null;
+  {const G=maskGeo(it),R2=20*hpx(),dd=([x,y])=>Math.hypot(p.x-x,p.y-y);if(G){if(dd(G.fea)<R2)return{type:'mf',G};if(dd(G.rot)<R2)return{type:'mr',G};if(dd([G.cx,G.cy])<R2)return{type:'mc',G}}}const isT=sel.k==='t',H=hPoints(it._fr,isT),R=20*hpx(),d=([x,y])=>Math.hypot(p.x-x,p.y-y);
   if(d(H.rot)<R)return{type:'rot'};for(const c of H.corners)if(d(c)<R)return{type:'scale'};for(let i=0;i<H.sides.length;i++)if(d(H.sides[i])<R)return{type:'width'};return null}
 /* Position panel like VN: snap the item to an edge or the middle of the frame, or move it by numbers and arrow taps */
 function outSize(){const [w,h]=RATIOS[P.ratio];const q=QUAL[expOpt.q]||1.5;return[Math.round(w*q),Math.round(h*q)]}
@@ -1385,7 +1417,11 @@ cv.addEventListener('pointerdown',e=>{
   if(exporting)return;const p=cpos(e);
   {const hd=handleAt({x:p.x/PX,y:p.y/PX});if(hd){const it=getSel(),kind=sel.k,f=it._fr,v0=evalP(it,lt(kind,it)),d0=Math.max(1,Math.hypot(p.x/PX-f.cx,p.y/PX-f.cy)),a0=Math.atan2(p.y/PX-f.cy,p.x/PX-f.cx);let ch=false;cv.setPointerCapture(e.pointerId);
     const mv=ev=>{const q=cpos(ev),x=q.x/PX,y=q.y/PX;if(!ch){commit();ch=true}
-      if(hd.type==='scale')setProp(it,kind,'scale',clamp(v0.scale*Math.hypot(x-f.cx,y-f.cy)/d0,.05,8));
+      if(hd.type==='mc'||hd.type==='mr'||hd.type==='mf'){const G=maskGeo(it);if(G){const F=G.f;
+        if(hd.type==='mc'){const c=Math.cos(-F.r*Math.PI/180),s2=Math.sin(-F.r*Math.PI/180),dx=x-F.cx,dy=y-F.cy,lx=dx*c-dy*s2,ly=dx*s2+dy*c;setProp(it,kind,'mask.x',clamp(lx/(2*F.hw)+.5,-.5,1.5));setProp(it,kind,'mask.y',clamp(ly/(2*F.hh)+.5,-.5,1.5))}
+        else if(hd.type==='mr'){let a=Math.atan2(y-G.cy,x-G.cx)*180/Math.PI-F.r;a=((a+540)%360)-180;const st=Math.round(a/90)*90;if(Math.abs(a-st)<4)a=st;setProp(it,kind,'mask.r',Math.round(a));rotBadge(Math.round(a),Math.abs(a-st)<.5)}
+        else{const dd=(x-G.cx)*G.n[0]+(y-G.cy)*G.n[1]-30*G.k;setProp(it,kind,'mask.f',clamp(dd/(Math.min(2*F.hw,2*F.hh)*.35),0,1))}}}
+      else if(hd.type==='scale')setProp(it,kind,'scale',clamp(v0.scale*Math.hypot(x-f.cx,y-f.cy)/d0,.05,8));
       else if(hd.type==='rot'){const raw=v0.rot+(Math.atan2(y-f.cy,x-f.cx)-a0)*180/Math.PI,st=Math.round(raw/90)*90,sn=Math.abs(raw-st)<6,r=sn?st:Math.round(raw);if(sn&&!hd.sn&&navigator.vibrate)navigator.vibrate(12);hd.sn=sn;setProp(it,kind,'rot',r);rotBadge(r,sn)}
       else{const c=Math.cos(-f.r*Math.PI/180),s=Math.sin(-f.r*Math.PI/180),lx=Math.abs((x-f.cx)*c-(y-f.cy)*s),W=cv.width/PX,inner=(lx/f.sc-f.pad)*2;it.boxW=clamp((inner+it.size*.7)*f.sc/W,it.size*1.5/W,1.4)}
       draw()};
@@ -1683,12 +1719,18 @@ $('#repFile').addEventListener('change',async e=>{const f=e.target.files[0],s=ge
 document.addEventListener('click',e=>{if(e.target.closest('#addEnd')){const f=$('#addFile');f.value='';f.click()}});
 $('#addFile').addEventListener('change',async e=>{const fs=[...e.target.files];if(!fs.length)return;const list=await addFiles(fs);sel=null;for(const m of list)if(m.type!=='audio')addToTimeline(m);for(const m of list)if(m.type==='audio')addToTimeline(m);closeSheets()});
 document.querySelectorAll('[data-addl]').forEach(d=>d.onclick=()=>{const k=d.dataset.addl;if(k==='t')addText();else if(k==='a'){libTab='sounds';renderLib();openSheet('lib')}else if(k==='o'){libTab='files';renderLib();openSheet('lib');toast('اختر فيديو أو صورة واضغط زر الطبقة')}else $('#addFile').click()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-solid]');if(b)addSolid(b.dataset.solid)});
 $('#addTxtChip').onclick=()=>addText();$('#addOvChip').onclick=()=>{libTab='files';renderLib();openSheet('lib');toast('اختر فيديو أو صورة واضغط زر الطبقة')};$('#addAudChip').onclick=()=>{libTab='sounds';renderLib();openSheet('lib')};
 $('#qChip').onclick=()=>startExport();
 $('#scroll').addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();pps=clamp(pps*(e.deltaY<0?1.1:.9),15,300);$('#zoom').value=pps;renderTimeline()}},{passive:false});
 
 /* ---------- panels ---------- */
 let libTab='files';
+const SOLIDS=['#000000','#ffffff','#1f1f1f','#7c5cff','#ff5c8a','#ffd400','#1ecf8f','#5ac8fa','#ff8a00','#d62828'];
+async function addSolid(col){ // a full-frame layer of one colour (a black one with a soft line mask makes a fade, like VN)
+  const [w,h]=RATIOS[P.ratio],c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle=col;x.fillRect(0,0,w,h);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));const m=await makeMedia(new File([blob],`لون ${col}.png`,{type:'image/png'}));if(!m)return;media.set(m.id,m);persistMedia(m);
+  commit();const o={id:uid(),mid:m.id,start:+time.toFixed(2),in:0,out:5,vol:0,x:.5,y:.5,scale:1,rot:0,opacity:1,kf:[]};P.overlays.push(o);sel={k:'o',id:o.id};closeSheets();renderLib();refresh();toast('تمت إضافة طبقة اللون. من «القناع» اختر «خطي» وزيد النعومة عشان يصير تدرّج')}
 function renderLib(){
   document.querySelectorAll('[data-libtab]').forEach(b=>b.classList.toggle('on',b.dataset.libtab===libTab));
   $('#libFiles').hidden=libTab!=='files';$('#libSounds').hidden=libTab!=='sounds';$('#libStk').hidden=libTab!=='stickers';
@@ -1706,6 +1748,7 @@ function renderLib(){
   }
   const files=[...media.values()].filter(m=>!m.lib);
   $('#libCount').textContent=files.length?files.length+' ملفات':'';
+  {const cw=$('#libColors');if(cw)cw.innerHTML=SOLIDS.map(c=>`<button data-solid="${c}" style="background:${c}" aria-label="لون ${c}"></button>`).join('')}
   $('#libGrid').innerHTML=files.map(m=>`<button class="item" data-mid="${m.id}" style="${m.thumb?`background-image:url('${m.thumb}')`:''}" title="أضف إلى الخط الزمني">
     ${m.type==='audio'?`<span class="ic">${ic('music',26)}</span>`:''}<span class="n">${esc(m.name)}${m.sample?'<span class="tag">مثال</span>':''}</span>
     <span class="d">${m.type==='image'?'صورة':fmt(m.duration,false)}</span><span class="add">+</span>${m.type!=='audio'?`<span class="ovl" data-ovl="${m.id}" title="أضف كطبقة فوق الفيديو">${ic('layers',15)}</span>`:''}</button>`).join('');
@@ -1852,8 +1895,11 @@ function renderProps(){
     <div class="field"><label for="ckSim">قوة الإزالة · <span id="ckSimV">${Math.round(gv('chroma.sim',.35)*100)}%</span></label><input type="range" id="ckSim" min="0.05" max="1" step="0.01" value="${gv('chroma.sim',.35)}"></div>
     <div class="field"><label for="ckSm">نعومة الحواف · <span id="ckSmV">${Math.round(gv('chroma.smooth',.15)*100)}%</span></label><input type="range" id="ckSm" min="0.01" max="0.6" step="0.01" value="${gv('chroma.smooth',.15)}"></div>`:''}
     ${sel.k==='o'?`<h4 class="sec">دمج الطبقة</h4><div class="chips">${BLENDS.map(([k,n])=>`<button data-blend="${k}" class="${(s.blend||'normal')===k?'on':''}">${n}</button>`).join('')}</div>`:''}
-    <h4 class="sec">القناع (Mask)</h4><div class="chips">${[['none','بدون'],['circle','دائرة'],['rect','مستطيل'],['round','مدوّر'],['heart','قلب'],['star','نجمة'],['line','خط مستقيم']].map(([k,n])=>`<button data-mask="${k}" class="${((s.mask||{}).type||'none')===k?'on':''}">${n}</button>`).join('')}</div>
-    ${s.mask&&s.mask.type&&s.mask.type!=='none'?`<div style="margin-top:10px">${[['mkW','w','العرض',.05,1.5],['mkH','h','الارتفاع',.05,1.5],['mkX','x','أفقي',0,1],['mkY','y','رأسي',0,1]].map(([id,k,n,mn,mx])=>`<div class="field"><label for="${id}">${n} · <span id="${id}V">${Math.round(gv('mask.'+k,k==='w'||k==='h'?.6:.5)*100)}%</span></label><input type="range" id="${id}" data-mk="${k}" min="${mn}" max="${mx}" step="0.01" value="${gv('mask.'+k,k==='w'||k==='h'?.6:.5)}"></div>`).join('')}<label class="ckl"><input type="checkbox" id="mkInv" ${s.mask.inv?'checked':''}> اعكس القناع (اخفي اللي داخل الشكل)</label></div>`:''}
+    <h4 class="sec">القناع (Mask)</h4><div class="chips">${[['none','بدون'],['circle','دائرة'],['rect','مستطيل'],['round','مدوّر'],['heart','قلب'],['star','نجمة'],['line','خطي'],['band','شريط']].map(([k,n])=>`<button data-mask="${k}" class="${((s.mask||{}).type||'none')===k?'on':''}">${n}</button>`).join('')}</div>
+    ${s.mask&&s.mask.type&&s.mask.type!=='none'?`<div style="margin-top:10px">${[['mkW','w','العرض',.05,1.5],['mkH','h','الارتفاع',.05,1.5],['mkX','x','أفقي',0,1],['mkY','y','رأسي',0,1]].map(([id,k,n,mn,mx])=>`<div class="field"><label for="${id}">${n} · <span id="${id}V">${Math.round(gv('mask.'+k,k==='w'||k==='h'?.6:.5)*100)}%</span></label><input type="range" id="${id}" data-mk="${k}" min="${mn}" max="${mx}" step="0.01" value="${gv('mask.'+k,k==='w'||k==='h'?.6:.5)}"></div>`).join('')}<div class="field"><label for="mkF">النعومة (تدرّج الحافة) · <span id="mkFV">${Math.round(gv('mask.f',0)*100)}%</span></label><input type="range" id="mkF" data-mk="f" min="0" max="1" step="0.01" value="${gv('mask.f',0)}"></div>
+      <div class="field"><label for="mkR">الدوران · <span id="mkRV">${Math.round(gv('mask.r',0))}°</span></label><input type="range" id="mkR" data-mkr="r" min="-180" max="180" step="1" value="${gv('mask.r',0)}"></div>
+      <p class="hint">تقدر تسحب القناع من الشاشة: النقطة الصفراء تحرّكه، الدائرة اللي على الخط تدوّره، والسهم يغيّر النعومة.</p>
+      <label class="ckl"><input type="checkbox" id="mkInv" ${s.mask.inv?'checked':''}> اعكس القناع (اخفي اللي داخل الشكل)</label></div>`:''}
     <h4 class="sec">فلتر</h4><div class="flgrid">${FILTERS.map(([k,n,f])=>`<button data-flt="${k}" class="${(s.filter||'none')===k?'on':''}"><span style="background-image:url('${m.thumb||''}');filter:${f||'none'}"></span>${n}</button>`).join('')}</div>
     ${[['aB','b','السطوع',.3,1.8],['aC','c','التباين',.3,1.8],['aS','s','التشبع',0,2.5]].map(([id,k,n,mn,mx])=>`<div class="field"><label for="${id}">${n} · <span id="${id}V">${Math.round(gv('adj.'+k,1)*100)}%</span></label><input type="range" id="${id}" data-adj="${k}" min="${mn}" max="${mx}" step="0.01" value="${gv('adj.'+k,1)}"></div>`).join('')}
     <div class="field"><label for="aW">الحرارة (بارد ← → دافئ) · <span id="aWV">${Math.round(gv('adj.w',0)*100)}</span></label><input type="range" id="aW" data-adj2="w" min="-1" max="1" step="0.02" value="${gv('adj.w',0)}"></div>
@@ -1877,7 +1923,8 @@ function renderProps(){
   el.querySelectorAll('[data-ckc]').forEach(b=>b.onclick=()=>{commit();s.chroma={...s.chroma,color:b.dataset.ckc};renderProps()});
   const kc=$('#ckColor');if(kc)kc.addEventListener('input',e=>{once();s.chroma={...s.chroma,color:e.target.value}});
   [['ckSim','sim'],['ckSm','smooth']].forEach(([id,k])=>{const rg=$('#'+id);if(!rg)return;rg.addEventListener('pointerdown',once);rg.addEventListener('input',e=>{once();setProp(s,sel.k,'chroma.'+k,+e.target.value);$('#'+id+'V').textContent=Math.round(+e.target.value*100)+'%'})});
-  el.querySelectorAll('[data-mask]').forEach(b=>b.onclick=()=>{commit();s.mask={w:.6,h:.6,x:.5,y:.5,...(s.mask||{}),type:b.dataset.mask};if(b.dataset.mask==='circle'||b.dataset.mask==='heart'||b.dataset.mask==='star'){const mm=media.get(s.mid),e2=mm&&mm.el,ar=e2?((e2.videoWidth||e2.naturalWidth||1)/(e2.videoHeight||e2.naturalHeight||1)):1;s.mask.h=clamp(s.mask.w*ar,.05,1.5)}renderProps()});
+  el.querySelectorAll('[data-mask]').forEach(b=>b.onclick=()=>{commit();s.mask={w:.6,h:.6,x:.5,y:.5,...(s.mask||{}),type:b.dataset.mask};if((b.dataset.mask==='line'||b.dataset.mask==='band')&&s.mask.f==null)Object.assign(s.mask,{y:.55,f:.3,h:.3});if(b.dataset.mask==='circle'||b.dataset.mask==='heart'||b.dataset.mask==='star'){const mm=media.get(s.mid),e2=mm&&mm.el,ar=e2?((e2.videoWidth||e2.naturalWidth||1)/(e2.videoHeight||e2.naturalHeight||1)):1;s.mask.h=clamp(s.mask.w*ar,.05,1.5)}renderProps()});
+  el.querySelectorAll('[data-mkr]').forEach(rg=>{rg.addEventListener('pointerdown',once);rg.addEventListener('input',e=>{once();setProp(s,sel.k,'mask.r',+e.target.value);$('#mkRV').textContent=Math.round(+e.target.value)+'°'})});
   el.querySelectorAll('[data-mk]').forEach(rg=>{rg.addEventListener('pointerdown',once);rg.addEventListener('input',e=>{once();setProp(s,sel.k,'mask.'+rg.dataset.mk,+e.target.value);$('#'+rg.id+'V').textContent=Math.round(+e.target.value*100)+'%'})});
   const mi=$('#mkInv');if(mi)mi.onchange=e=>{commit();s.mask={...s.mask,inv:e.target.checked}};
   el.querySelectorAll('[data-voice]').forEach(b=>b.onclick=()=>{commit();s.voice=b.dataset.voice;ensureAudio();renderProps();
