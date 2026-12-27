@@ -1200,6 +1200,9 @@ const FILTERS=[['none','بدون',''],['bw','أبيض وأسود','grayscale(1) 
 {const ns='http://www.w3.org/2000/svg',sv=document.createElementNS(ns,'svg');sv.setAttribute('width','0');sv.setAttribute('height','0');sv.style.position='absolute';
   sv.innerHTML=Array.from({length:12},(_,i)=>{const k=((i+1)/12*.7).toFixed(3),c=(1+4*k).toFixed(3);return `<filter id="lqSh${i+1}" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" preserveAlpha="true" edgeMode="duplicate" kernelMatrix="0 -${k} 0 -${k} ${c} -${k} 0 -${k} 0"/></filter>`}).join('');
   document.body.appendChild(sv)} // sharpening filters (unsharp kernel) used by the "clarity" slider
+const ENH=[ // quality-look presets, each matched to a sample the user sent
+  {n:'تحسين الجودة 1',d:'مثل فلتر كاب كت: تباين أعلى، أغمق وأبرد شوي، حدّة خفيفة',adj:{sh:.28,c:1.28,b:.89,s:1.04,w:-.15}},
+  {n:'تحسين الجودة 2',d:'دافئ وذهبي: ألوان أقوى، أسود عميق، حدّة واضحة',adj:{sh:.42,c:1.16,b:.95,s:1.3,w:.2}}];
 function filterStr(c){const f=(FILTERS.find(x=>x[0]===c.filter)||FILTERS[0])[2],a=c.adj||{},w=a.w||0,h=a.h||0;
   const shn=Math.round(Math.min(1,Math.max(0,a.sh||0))*12);
   const s=`${shn?`url(#lqSh${shn}) `:''}${f} brightness(${a.b??1}) contrast(${a.c??1}) saturate(${a.s??1})${w>0?` sepia(${(w*.45).toFixed(3)}) saturate(${(1+w*.25).toFixed(3)})`:w<0?` hue-rotate(${(w*-18).toFixed(1)}deg) saturate(${(1+w*.15).toFixed(3)}) brightness(${(1-w*.03).toFixed(3)})`:''}${h?` hue-rotate(${h}deg)`:''}`.trim();return s==='brightness(1) contrast(1) saturate(1)'?'none':s}
@@ -1908,7 +1911,7 @@ function renderProps(){
     ${[['aB','b','السطوع',.3,1.8],['aC','c','التباين',.3,1.8],['aS','s','التشبع',0,2.5]].map(([id,k,n,mn,mx])=>`<div class="field"><label for="${id}">${n} · <span id="${id}V">${Math.round(gv('adj.'+k,1)*100)}%</span></label><input type="range" id="${id}" data-adj="${k}" min="${mn}" max="${mx}" step="0.01" value="${gv('adj.'+k,1)}"></div>`).join('')}
     <div class="field"><label for="aW">الحرارة (بارد ← → دافئ) · <span id="aWV">${Math.round(gv('adj.w',0)*100)}</span></label><input type="range" id="aW" data-adj2="w" min="-1" max="1" step="0.02" value="${gv('adj.w',0)}"></div>
     <div class="field"><label for="aSh">الحدّة (وضوح التفاصيل) · <span id="aShV">${Math.round(gv('adj.sh',0)*100)}</span></label><input type="range" id="aSh" data-adj2="sh" min="0" max="1" step="0.02" value="${gv('adj.sh',0)}"></div>
-    <div class="chips" style="margin:-2px 0 10px"><button id="autoEnh">✨ تحسين الجودة (مثل فلتر كاب كت)</button><button id="resetEnh">رجّع الألوان</button></div>
+    <div class="field"><span class="lab">فلاتر تحسين الجودة</span><div class="chips">${ENH.map((e,i)=>`<button data-enh="${i}" title="${e.d}">✨ ${e.n}</button>`).join('')}<button id="resetEnh">رجّع الألوان</button></div></div>
     <div class="field"><label for="aH">درجة اللون · <span id="aHV">${Math.round(gv('adj.h',0))}°</span></label><input type="range" id="aH" data-adj2="h" min="-180" max="180" step="1" value="${gv('adj.h',0)}"></div>
     <h4 class="sec" id="secPos">الموضع</h4>${posPanel(s,sel.k)}
     <h4 class="sec">كي فريم وتحريك المقطع</h4>${kfPanel(s,sel.k)}`:''}
@@ -1956,7 +1959,7 @@ function renderProps(){
   el.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{commit();s.speed=+b.dataset.sp;refresh()});
   const sp=$('#pSp');if(sp){sp.addEventListener('pointerdown',once);sp.addEventListener('input',e=>{once();s.speed=+e.target.value;$('#pSpV').textContent=s.speed+'x';renderTimeline()});sp.addEventListener('change',()=>refresh())}
   el.querySelectorAll('[data-flt]').forEach(b=>b.onclick=()=>{commit();s.filter=b.dataset.flt;renderProps()});
-  {const ae=el.querySelector('#autoEnh');if(ae)ae.onclick=()=>{commit();s.adj={...(s.adj||{}),sh:.28,c:1.28,b:.89,s:1.04,w:-.15};refresh()};const re=el.querySelector('#resetEnh');if(re)re.onclick=()=>{commit();s.adj={};refresh()}}
+  {el.querySelectorAll('[data-enh]').forEach(b=>b.onclick=()=>{commit();s.adj={...(s.adj||{}),...ENH[+b.dataset.enh].adj};refresh();toast('تم: '+ENH[+b.dataset.enh].n)});const re=el.querySelector('#resetEnh');if(re)re.onclick=()=>{commit();s.adj={};refresh()}}
   el.querySelectorAll('[data-adj2]').forEach(r=>{r.addEventListener('pointerdown',once);r.addEventListener('input',e=>{once();const k=r.dataset.adj2,v=+e.target.value;setProp(s,sel.k,'adj.'+k,v);$('#'+r.id+'V').textContent=k==='h'?Math.round(v)+'°':Math.round(v*100)})});
   if($('#pDuck'))$('#pDuck').onchange=e=>{commit();s.duck=e.target.checked;if(s.duck)for(const c of [...P.main,...P.overlays])speechEnv(media.get(c.mid));renderTimeline()};
   if($('#pBeat'))$('#pBeat').onclick=()=>markBeats();if($('#pCut1'))$('#pCut1').onclick=()=>cutOnBeats(1);if($('#pCut2'))$('#pCut2').onclick=()=>cutOnBeats(2);
