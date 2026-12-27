@@ -2032,7 +2032,7 @@ function previewClipAnim(c,at){ // play just the part of the clip where the chos
   const k=sel&&sel.k,st=itemStart(k,c),d=itemDur(k,c),o=c['c'+at]||{},dd=Math.min(o.d||.5,d/2);
   const a=at==='out'?Math.max(st,st+d-dd-.4):st,b=at==='out'?st+d-.02:at==='mix'?Math.min(st+d,st+3):st+dd+.5;
   pause();seek(a);setTimeout(()=>{play();const chk=()=>{if(!playing)return;if(time>=b){pause();seek(at==='out'?b:a+Math.min(dd,.01))}else requestAnimationFrame(chk)};requestAnimationFrame(chk)},120)}
-let expOpt={q:'1080',fps:30,split:0};try{const o=JSON.parse(localStorage.getItem('laqta-exp')||'null');if(o)expOpt={...expOpt,...o}}catch(e){}
+let expOpt={q:'1080',fps:0,split:0};try{const o=JSON.parse(localStorage.getItem('laqta-exp')||'null');if(o)expOpt={...expOpt,...o};if(!o||!o.fpsAuto){expOpt.fps=0;expOpt.fpsAuto=1}}catch(e){}
 const QUAL={'720':1,'1080':1.5,'4k':3};
 const canFast=()=>'VideoEncoder' in window&&'AudioEncoder' in window&&'VideoFrame' in window&&'AudioData' in window;
 function setPX(k){PX=k;const [w,h]=RATIOS[P.ratio];cv.width=Math.round(w*k/2)*2;cv.height=Math.round(h*k/2)*2}
@@ -2043,7 +2043,7 @@ function startExport(){loadUsedFonts();
   const view=()=>{const [bw,bh]=RATIOS[P.ratio],k=QUAL[expOpt.q],w=Math.round(bw*k/2)*2,h=Math.round(bh*k/2)*2;
     showOv(`<h2>تصدير الفيديو</h2><p>${fmt(T,false)} · ${P.ratio}</p>
     <div class="field" style="text-align:right"><span class="lab">الجودة</span><div class="chips">${[['720','720p'],['1080','1080p · أفضل'],['4k','4K · أبطأ']].map(([q,n])=>`<button data-q="${q}" class="${expOpt.q===q?'on':''}">${n}</button>`).join('')}</div></div>
-    <div class="field" style="text-align:right"><span class="lab">الفريمات في الثانية</span><div class="chips">${[24,30,60].map(f=>`<button data-fps="${f}" class="${expOpt.fps===f?'on':''}">${f}</button>`).join('')}</div></div>
+    <div class="field" style="text-align:right"><span class="lab">الفريمات في الثانية</span><div class="chips">${[[0,'تلقائي · مثل المقطع'],[24,'24'],[25,'25'],[30,'30'],[60,'60']].map(([f,n])=>`<button data-fps="${f}" class="${expOpt.fps===f?'on':''}">${n}</button>`).join('')}</div><p class="hint">«تلقائي» يصدّر بنفس فريمات الفيديو الأصلي عشان الحركة تطلع ناعمة بدون تقطيع.</p></div>
     <div class="field" style="text-align:right"><span class="lab">نقاوة الصورة (Bitrate)</span><div class="chips">${[[.6,'خفيف · ملف أصغر'],[1,'عادي'],[1.7,'عالي'],[2.6,'أعلى · ملف أكبر']].map(([v,n])=>`<button data-br="${v}" class="${(expOpt.br||1)===v?'on':''}">${n}</button>`).join('')}</div></div>
     <div class="field" style="text-align:right"><span class="lab">تقسيم حسب الحجم</span><div class="chips">${[[0,'بدون'],[16,'16 ميجا'],[30,'30 ميجا'],[50,'50 ميجا'],[100,'100 ميجا']].map(([v,n])=>`<button data-split="${v}" class="${(expOpt.split||0)===v?'on':''}">${n}</button>`).join('')}<input id="splitMB" type="number" min="1" max="4000" inputmode="numeric" placeholder="حجم ثاني" value="${[0,16,30,50,100].includes(expOpt.split||0)?'':expOpt.split}" style="width:96px"></div>
     ${expOpt.split?`<p class="hint">ينقسم الفيديو لأجزاء، كل جزء أقل من ${expOpt.split} ميجا${fast?'':'. متصفحك ما يدعم التصدير السريع، فالتقسيم ما يشتغل هنا'}</p>`:''}</div>
@@ -2108,7 +2108,8 @@ async function parseVideo(m){
     if(el[0].media_time===-1){off-=el[0].segment_duration/mvts;k=1}if(el[k]&&el[k].media_time>0)off+=el[k].media_time/tts}}catch(e){}
   const mx=tr.matrix||[65536,0,0,0,65536,0],rot=((Math.round(Math.atan2(mx[1],mx[0])*180/Math.PI)%360)+360)%360,ts=tr.timescale;
   const S=samples.map(x=>({key:x.is_sync,t:x.cts/ts*1e6,d:x.duration/ts*1e6,data:x.data}));const keys=S.map((x,i)=>x.key?i:-1).filter(i=>i>=0);
-  return{cfg,S,keys,off,rot}}
+  let fpsS=0;{const ct=S.map(x=>x.t).sort((a,b)=>a-b),dd=[];for(let i=1;i<ct.length;i++)if(ct[i]>ct[i-1])dd.push(ct[i]-ct[i-1]);dd.sort((a,b)=>a-b);if(dd.length)fpsS=1e6/dd[dd.length>>1]}
+  return{cfg,S,keys,off,rot,fps:fpsS}}
 function makeDecoder({cfg,S,keys,off,rot}){
   let q=[],cur=null,si=0,err=null,wake=null,dec=null,rc=null;
   const open=()=>{if(dec)try{dec.close()}catch(e){}dec=new VideoDecoder({output:f=>{q.push(f);q.sort((a,b)=>a.timestamp-b.timestamp);if(wake){wake();wake=null}},error:e=>{err=e;if(wake){wake();wake=null}}});dec.configure(cfg)};
@@ -2145,11 +2146,17 @@ async function encodeAllAudio(ab){ // encode the whole mix first and keep the ch
       await ae.flush();try{ae.close()}catch(_){}if(err)throw err;if(ch.length)return{codec,acfg,ch,meta}}
     catch(e){errs.push(codec+' '+cfg.bitrate+': '+(e&&e.message||e));try{ae&&ae.close()}catch(_){}}}
   throw new Error('audio: '+(errs.join(' / ')||'no encoder'))}
+async function autoFps(){ // export at the main clips' own frame rate: a 25 fps clip exported at 30 repeats a frame every 0.2 s and looks jerky
+  let best=0,bw=0;const by=new Map();
+  for(const c of P.main){const m=media.get(c.mid);if(!m||m.type!=='video')continue;let f=m.fps||0;
+    if(!f){try{const P0=parsedVid.get(m.id)||parsedVid.set(m.id,parseVideo(m)).get(m.id),pv=await P0;f=pv&&pv.fps||0}catch(e){}if(f)m.fps=f}
+    if(!f)continue;const sn=[24,25,30,50,60].reduce((a,b)=>Math.abs(b-f)<Math.abs(a-f)?b:a);if(Math.abs(sn-f)>2.5)continue;const w=(c.out-c.in)/(c.speed||1);by.set(sn,(by.get(sn)||0)+w)}
+  for(const [f,w] of by)if(w>bw){bw=w;best=f}return best||30}
 async function startFast(sw){ // frame-by-frame render with WebCodecs: each frame is drawn, encoded and muxed without waiting for real time
   showOv(`<h2>جاري التصدير…</h2><div class="bar"><i id="expBar" style="width:2%"></i></div><p id="expPct" style="font-family:var(--mono)">تجهيز…</p><div class="row"><button id="expCancel">إلغاء</button></div>`);
   let cancelled=false;$('#expCancel').onclick=()=>{cancelled=true};andExp('start',0);let lastPct=-1;
   await loadMuxer();pause();
-  const prevSel=sel;sel=null;const fps=expOpt.fps,T=total(),N=Math.max(1,Math.ceil(T*fps));
+  const prevSel=sel;sel=null;const fps=expOpt.fps||await autoFps(),T=total(),N=Math.max(1,Math.ceil(T*fps));
   setPX(QUAL[expOpt.q]);const W=cv.width,H=cv.height,px=W*H;
   const vcfg={codec:'avc1.'+(px>2228224?'640033':px>983040?'640028':'64001f'),width:W,height:H,bitrate:Math.round(px*fps*.1*(expOpt.br||1)),framerate:fps,...(sw?{hardwareAcceleration:'prefer-software'}:{})};
   for(const cd of [vcfg.codec,'avc1.4d0033','avc1.640034','avc1.42003e']){vcfg.codec=cd;if((await VideoEncoder.isConfigSupported(vcfg)).supported)break;if(cd==='avc1.42003e')throw new Error('no avc')}
@@ -2237,7 +2244,7 @@ async function startRealtime(){
   if(!window.MediaRecorder||!cv.captureStream)return toast('متصفحك ما يدعم التصدير. جرّب Chrome أو Edge');
   ensureAudio();pause();const prevSel=sel;sel=null;seek(0);setPX(QUAL[expOpt.q]);sync();
   await new Promise(r=>setTimeout(r,400));
-  const mime=pickMime(),stream=cv.captureStream(expOpt.fps);
+  const mime=pickMime(),stream=cv.captureStream(expOpt.fps||30);
   if(adest)adest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
   let rec;try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:Math.round(8e6*PX*PX*(expOpt.br||1))}:{})}catch(e){sel=prevSel;expCleanup();return toast('تعذّر بدء التصدير')}
   const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
